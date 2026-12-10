@@ -1631,7 +1631,7 @@ window.IFDLogic = (function(){
       if (cst === 'todo') w.push({tone:'bad', text:'Fitting confirmation not sent to the customer'});
       else if (cst === 'changed') w.push({tone:'bad', text:'Needs reconfirmation: ' + confirmChanges(job).join(', ') + ' changed since the customer was told'});
       stockLines(job).forEach(function(l){ if (l.state === 'ordered' && validISO(l.due) && l.due < today) w.push({tone:'warn', text:'Supplier delivery overdue: ' + l.title}); });
-      if (validISO(job.date)) onOrder(job).forEach(function(l){ if (l.due > job.date) w.push({tone:'bad', text:l.title + ' is not due in until ' + fmtDay(l.due) + ', after the job date'}); });
+      if (validISO(job.date)) onOrder(job).forEach(function(l){ if (l.due >= job.date) w.push({tone:'bad', text:l.title + ' is not due in until ' + fmtDay(l.due) + (l.due === job.date ? ', the fitting day itself' : ', after the job date')}); });
       var as = arrivalState(job, today), tries = triesOf(job).length;
       if (as === 'overdue') w.push({tone:'bad', text:'Arrival time not confirmed with the customer' + (tries ? ' (' + tries + (tries === 1 ? ' try' : ' tries') + ' logged)' : '')});
       else if (as === 'soon') w.push({tone:'warn', text:'Confirm the arrival time by ' + fmtDay(addDays(job.date, -1))});
