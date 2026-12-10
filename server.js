@@ -338,7 +338,7 @@ function create(opts){
       const id=url.searchParams.get('job')||'';if(!/^[\w-]+$/.test(id))return fail(res,400,'invalid_job','Choose a job.');
       const rec=st.getDoc('jobs/'+id);if(!rec.exists)return fail(res,404,'not_found','Job not found.');
       if(!L.cuttingApproved(rec.data)||!rec.data.cuttingApproval?.plan?.bins?.length)return fail(res,409,'cutting_approval','Approve the current cutting plan before printing warehouse instructions.');
-      return page(res,require('./lib/cutting-print').render({...rec.data,id}));
+      const job={...rec.data,id};return page(res,require('./lib/cutting-print').render(job,{giveOut:L.giveOut(job,L.quoteOf(job))}));
     }
     if(p==='/api/my-availability'&&req.method==='POST'){const result=require('./lib/my-availability').save(st,user,await readJson(req),now());broadcast('timeoff');return send(res,200,result);}
     if(p==='/api/my-signin-link'&&req.method==='POST'){

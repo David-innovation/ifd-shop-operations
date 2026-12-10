@@ -113,6 +113,7 @@ function renderFitterDetails(box,j){
   r.append(mk('span','fs-box'),mk('span','fs-qty',qty),t);if(x.bay)r.append(mk('span','fs-bay',x.bay));target.append(r);};
  /* 1 · what to take */
  heading('What to take');const pick=card();if(!d.pickList?.length)line(pick,'Confirmed materials',null);for(const x of d.pickList||[])pickRow(pick,x);done(pick);
+ if(d.giveOut?.length){const g=card('Accessories from the warehouse: exact amounts');for(const x of d.giveOut)line(g,x.what,x.give+(x.how?' · '+x.how:'')+(x.rooms?' · '+x.rooms:''));done(g);}
  body.append(mk('p','fs-small','Take exactly these recorded amounts. Required coverage is shown separately from whole stock units. Do not add extra material without the shop’s OK.'));
  if(d.preparation){const p=d.preparation,prep=card('Required floor preparation');line(prep,'Work',(p.method==='plywood'?'Plywood':'Screed')+' · '+p.area+' m²');line(prep,'Instructions',p.note);line(prep,'Customer agreement',p.agreed?'Recorded for the preparation quote':'Not yet agreed — do not proceed with extra work');done(prep);}
  /* cutting record and plan keep their full detail */

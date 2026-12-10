@@ -967,6 +967,38 @@ window.IFDLogic = (function(){
     return out.length ? out.join('. ') + '.' : '';
   }
   function roomEdge(r){ var l = num(r && r.len), w = num(r && r.wid); return l && w ? round2(2 * (l + w)) : 0; }
+  /* Gripper goes round the walls of a carpeted room, never across a doorway or the stair head, and two strips go on every
+     stair (back of the tread, foot of the riser). From a finished room drawing that is exact. */
+  function gripperPieces(r){
+    var d=r&&r.drawing,nm=r&&r.name||'Room';if(!d||!d.closed||!Array.isArray(d.lengths)||!d.lengths.length||d.lengths.some(function(x){return !(num(x)>0);}))return null;
+    var gaps=d.lengths.map(function(){return [];}),out=[],stairW=0;
+    (d.stairs||[]).forEach(function(x){var w=num(x.width)||0.9;stairW=Math.max(stairW,w);for(var i=0;i<2*Math.floor(num(x.count));i++)out.push({room:nm,part:'stairs',len:w});});
+    (d.doors||[]).forEach(function(x){var len=num(d.lengths[x.wall]),w=num(x.width);if(x.intoCupboard||!(w>0)||!gaps[x.wall])return;var at=x.offset!=null&&x.offset!==''?num(x.offset):Math.max(0,num(x.t==null?0.5:x.t)*len-w/2);gaps[x.wall].push([at,at+w]);});
+    if(d.stairJoin&&gaps[d.stairJoin.wall]){var sl=num(d.lengths[d.stairJoin.wall]),sw=stairW||0.9,mid=sl*num(d.stairJoin.t==null?0.5:d.stairJoin.t);gaps[d.stairJoin.wall].push([Math.max(0,mid-sw/2),Math.min(sl,mid+sw/2)]);}
+    d.lengths.forEach(function(len,i){len=num(len);var at=0;gaps[i].sort(function(a,b){return a[0]-b[0];}).forEach(function(g){var a=Math.max(at,Math.min(len,g[0]));if(a-at>0.04)out.push({room:nm,part:'wall',len:round2(a-at)});at=Math.max(at,Math.min(len,g[1]));});if(len-at>0.04)out.push({room:nm,part:'wall',len:round2(len-at)});});
+    return out;
+  }
+  /* cut everything from as few full strips as possible: each stair strip needs one whole piece, so those go first, and
+     the wall gripper (laid end to end, so any bit will do) fills the offcuts before a new strip is opened */
+  function packStrips(pieces,len){
+    len=num(len)||1.52;var full=0,bins=[],wall=0;
+    (pieces||[]).forEach(function(x){var l=num(x.len);if(x.part==='wall'){wall+=l;return;}while(l>len+1e-9){full++;l=round2(l-len);}if(l>0.009)bins.push(l);});
+    bins.sort(function(a,b){return b-a;});var packed=[];bins.forEach(function(l){for(var i=0;i<packed.length;i++)if(packed[i]+l<=len+1e-9){packed[i]=round2(packed[i]+l);return;}packed.push(l);});
+    var spare=packed.reduce(function(n,f){var gap=len-f;return n+(gap>=0.1?gap:0);},0),left=Math.max(0,round2(wall-spare));
+    return {lengths:full+packed.length+Math.ceil(left/len-1e-9),metres:round2((pieces||[]).reduce(function(n,x){return n+num(x.len);},0))};
+  }
+  function gripperNeed(p,len){
+    var pk=packStrips(p.gripperPieces,len);
+    return p.gripperExact?{lengths:p.exactGripper+pk.lengths,metres:pk.metres,drawn:p.gripperPieces.length>0,typed:p.exactGripper}:{lengths:Math.ceil(p.gripper/(num(len)||1.52)-1e-9),metres:p.gripper,drawn:false,typed:0};
+  }
+  /* every doorway that gets a bar, once, with its width: both rooms' drawings show the same doorway */
+  function doorways(job){
+    var seen={},out=[];
+    roomsOf(job).forEach(function(r){var d=r.drawing;if(!d||!Array.isArray(d.doors))return;d.doors.forEach(function(x){
+      if(!x.bar||x.bar==='no'||x.bar==='unknown')return;var me=r.k+':'+x.id,key=x.partner?[me,x.partner].sort().join('|'):me;if(seen[key])return;seen[key]=1;
+      var other=x.toRoom&&job.rooms&&job.rooms[x.toRoom];out.push({kind:x.bar,label:BAR_KINDS[x.bar]||x.bar,width:num(x.width),where:(r.name||'Room')+(other?' to '+(other.name||'Room'):x.entrance?', front door':'')});});});
+    return out;
+  }
   /* One persisted plan is used for pricing, reservation and warehouse instructions.
      Straight stairs are cut into strips with the pile running along each strip.
      Turning stairs and joins require a reviewed plan; never silently omit them. */
@@ -1006,11 +1038,12 @@ window.IFDLogic = (function(){
   }
   /* everything the shop needs to price from the measure, worked out from the bare floor sizes and the answers in each room */
   function pricingOf(job){
-    var out = {rooms:0, unasked:[], flooringArea:0, flooringRooms:[], carpets:[], stairs:[], underlayCarpet:0, underlayFlooring:0, gripper:0, beading:0, bars:{cc:0, cf:0, ff:0}, uplift:[], upliftArea:0, disposal:[], disposalArea:0, exactGripper:0, exactBeading:0, gripperExact:true, beadingExact:true, oldLeft:[], furniture:[], skirting:[], skirtingMetres:0, byHand:[]};
+    var out = {rooms:0, unasked:[], flooringArea:0, flooringRooms:[], carpets:[], stairs:[], underlayCarpet:0, underlayFlooring:0, gripper:0, beading:0, bars:{cc:0, cf:0, ff:0}, uplift:[], upliftArea:0, disposal:[], disposalArea:0, exactGripper:0, exactBeading:0, gripperPieces:[], gripperExact:true, beadingExact:true, oldLeft:[], furniture:[], skirting:[], skirtingMetres:0, byHand:[]};
     roomsOf(job).forEach(function(r){
       var s = specOf(r), nm = r.name || 'Room'; if (!s){ out.unasked.push(nm); return; }
       var a = roomArea(r), e = roomEdge(r), tk=r.takeoff||{}, ua=underlayArea(r); out.rooms++;
-      if(s.gripper){if(typeof tk.gripperLengths==='number')out.exactGripper+=tk.gripperLengths;else out.gripperExact=false;}
+      var gp=s.gripper&&s.floor==='carpet'&&typeof tk.gripperLengths!=='number'?gripperPieces(r):null;
+      if(s.gripper){if(typeof tk.gripperLengths==='number')out.exactGripper+=tk.gripperLengths;else if(gp)out.gripperPieces=out.gripperPieces.concat(gp);else out.gripperExact=false;}
       if(s.beading){if(typeof tk.beadingLengths==='number')out.exactBeading+=tk.beadingLengths;else out.beadingExact=false;}
       if (s.floor === 'flooring'){
         out.flooringArea = round2(out.flooringArea + a); out.flooringRooms.push(nm);
@@ -1033,6 +1066,7 @@ window.IFDLogic = (function(){
         if (s.underlay) out.underlayCarpet = round2(out.underlayCarpet + ua);
         if (s.gripper){
           if(hx){e=0;['hall','landing'].forEach(function(k){var pt=hslPart(hx,k);if(pt)e+=roomEdge(pt);});var gs=hslPart(hx,'stairs');if(gs)e+=2*stairWid(gs)*(Math.floor(num(gs.n))+Math.floor(num(gs.winders)));}
+          if(gp)e=round2(gp.reduce(function(n,x){return n+x.len;},0));
           if (e) out.gripper = round2(out.gripper + e); else out.byHand.push('gripper for ' + nm);
         }
       }
@@ -1153,11 +1187,11 @@ window.IFDLogic = (function(){
      from the shop's own price list, which the owner keeps in Setup. From those and the measure the pricing screen works
      out a figure for each line. Staff click to use it, change it, or type their own: nothing is priced without a person
      choosing to. A discount comes off the shop's part only, never off fitting money that goes to the fitter. */
-  var PRICE_DEFAULTS = {fitVinyl:5,fitVinylMin:120,arrangeSoft:1,arrangeClick:1.5,arrangeBonded:2,delivery:25,prepScreed:14, prepPlywood:14, runnerTape:20, runnerWhip:12, fitCarpet:5, fitCarpetMin:120, fitHslMin:150, underlay10:5.99, underlay12:7.99, gripper:1, gripperLen:1.52, doorBar:9.99, uplift:1.5, disposal:2.5, furniture:30,
+  var PRICE_DEFAULTS = {fitVinyl:5,fitVinylMin:120,arrangeSoft:1,arrangeClick:1.5,arrangeBonded:2,delivery:25,prepScreed:14, prepPlywood:14, runnerTape:20, runnerWhip:12, fitCarpet:5, fitCarpetMin:120, fitHslMin:150, underlay10:5.99, underlay12:7.99, gripper:1, gripperLen:1.52, underlayRollW:1.37, doorBar:9.99, uplift:1.5, disposal:2.5, furniture:30,
     fitGlueStraight:18, fitGluePattern:25, fitGlueTile:20, fitGlueBasket:35, fitGlueBorder:30, fitGlueMin:200, lvtGlue:5, lvtPrep:14, lvtPrepMin:150, fitEngHerringbone:30, fitEngStraight:22, glue:11, fitLaminate:10, fitLvt:10, fitLaminatePattern:22, fitLvtPattern:22, fitStraightMin:120, fitPatternMin:200, prep:14, beading:5, beadingLen:2.4, waste:10, discounts:'5, 10, 15, 20'};
-  var PRICE_PLAIN = {gripperLen:1, beadingLen:1, waste:1};     /* lengths and a percentage, not money */
+  var PRICE_PLAIN = {gripperLen:1, beadingLen:1, underlayRollW:1, waste:1};     /* lengths and a percentage, not money */
   var PRICE_FIELDS = [['fitVinyl','Sheet vinyl fitting paid to the fitter, per m² (shop adds its £1 aftercare)'],['fitVinylMin','Sheet vinyl fitting minimum'],['prepScreed','Screed preparation, per m²'],['prepPlywood','Plywood preparation, per m²'],['runnerTape','Runner taping, per metre of edge (both sides)'],['runnerWhip','Runner whipping, per metre of edge (both sides)'],['fitGlueStraight','Glue-down LVT straight fitting, per m²'],['fitGluePattern','Glue-down LVT herringbone / chevron fitting, per m²'],['fitGlueTile','Glue-down LVT tile fitting, per m²'],['fitGlueBasket','Glue-down LVT basket weave fitting, per m²'],['fitGlueBorder','Glue-down LVT bordered fitting, per m²'],['fitGlueMin','Glue-down LVT fitting minimum per job'],['lvtGlue','Glue-down LVT adhesive, per m²'],['lvtPrep','Glue-down LVT preparation, per m²'],['lvtPrepMin','Glue-down LVT preparation minimum per job'],['fitCarpet', 'Carpet fitting, per m² of floor'], ['fitCarpetMin', 'Carpet fitting, least charge'], ['fitHslMin', 'Carpet fitting, least charge with a hall, stairs and landing'],
-    ['underlay10', 'Super Soft 10mm underlay, per m²'], ['underlay12', 'Superior 12mm underlay, per m² (10mm + £2)'], ['gripper', 'Gripper, per length'], ['gripperLen', 'Length of a gripper strip, in metres'], ['doorBar', 'Door bar, each'],
+    ['underlay10', 'Super Soft 10mm underlay, per m²'], ['underlay12', 'Superior 12mm underlay, per m² (10mm + £2)'], ['gripper', 'Gripper, per length'], ['gripperLen', 'Length of a gripper strip, in metres'], ['underlayRollW', 'Width of a carpet underlay roll, in metres'], ['doorBar', 'Door bar, each'],
     ['uplift', 'Uplift old flooring, per m²'], ['disposal', 'Disposal of old flooring, per m²'], ['furniture', 'Moving furniture, per room'],
     ['fitEngHerringbone', 'Engineered wood fitting, herringbone, per m²'], ['fitEngStraight', 'Engineered wood fitting, straight plank, per m²'], ['glue', 'Engineered wood full-spread glue, per m²'],
     ['fitLaminate', 'Straight laminate fitting, per m²'], ['fitLvt', 'Straight click vinyl fitting, per m²'], ['fitLaminatePattern', 'Herringbone / chevron laminate fitting, per m²'], ['fitLvtPattern', 'Herringbone / chevron click vinyl fitting, per m²'], ['fitStraightMin', 'Straight flooring fitting minimum per job'], ['fitPatternMin', 'Pattern flooring fitting minimum per job'], ['prep', 'Engineered floor preparation estimate, per m²'], ['beading', 'Beading, per length'], ['beadingLen', 'Length of a beading strip, in metres'],
@@ -1245,7 +1279,7 @@ window.IFDLogic = (function(){
       out.flooring = {amount:fneed ? 0 : round2(fa), rrp:fneed || !(fr > fa + 0.004) ? 0 : round2(fr), needRate:fneed || (!!ftyped && Object.keys(fl).some(function(k){ var gd = g[fl[k].ch ? fl[k].ch.k : k] || {}; return !(num(gd.cov) && num(gd.pack)) && !num(gd.ppm); })), text:fb.join(', plus ') + (fneed ? '. Type the price per m² to work it out.' : '')};
     }
     if (p.underlayCarpet || p.underlayFlooring){var ub=[],ua=0,ur=0,uneed=false;roomUnderlays(job,o).forEach(function(g){if(g.carpet){var rate=g.grade==='12'?list.underlay12:list.underlay10;ua+=g.area*rate;ur+=g.area*rate;ub.push(sqm(g.area)+' '+g.title+' for '+g.rooms.join(', ')+' × '+per(rate));}else{var u=g.product;if(!u||u.clash||!num(u.cov)||!num(u.pack)){uneed=true;ub.push(u?.clash?('The name says '+u.clash+' m² and Shopify says it covers '+num(u.cov)+' m². It is not worked out until that is put right in Shopify'):g.rooms.join(', ')+': choose which underlay / check coverage');}else{var rolls=Math.ceil(g.area/num(u.cov)-1e-9);ua+=rolls*num(u.pack);ur+=rolls*(num(u.rrp)>num(u.pack)?num(u.rrp):num(u.pack));ub.push(sqm(g.area)+' for '+g.rooms.join(', ')+': '+rolls+' × '+u.title+' (covers '+u.cov+' m² each) × '+money(u.pack));}}});out.underlay={amount:uneed?0:round2(ua),rrp:uneed||!(ur>ua+0.004)?0:round2(ur),needPick:uneed,text:ub.join(', plus ')};}
-    if (p.gripper){ var gl = num(o.gripperQty) || (p.gripperExact?p.exactGripper:Math.ceil(p.gripper / list.gripperLen - 1e-9)); out.gripper = {needQty:gl, needUnit:'lengths', amount:round2(gl * list.gripper), text:(p.gripperExact?'Measured gripper quantity; perimeter ':'About ') + fmtM(p.gripper) + ' m round the walls, so ' + gl + (gl === 1 ? ' length' : ' lengths') + ' of ' + list.gripperLen + ' m × ' + money(list.gripper)}; }
+    if (p.gripper){ var gn = gripperNeed(p, list.gripperLen), gl = num(o.gripperQty) || gn.lengths; out.gripper = {needQty:gl, needUnit:'lengths', amount:round2(gl * list.gripper), text:(gn.drawn ? 'Measured from the room plans: ' + fmtM(gn.metres) + ' m of gripper after doorways and stair heads, cut from ' : (p.gripperExact?'Measured gripper quantity; perimeter ':'About ') + fmtM(p.gripper) + ' m round the walls, so ') + gl + (gl === 1 ? ' length' : ' lengths') + ' of ' + list.gripperLen + ' m' + (gn.drawn ? ' with the offcuts used' : '') + ' × ' + money(list.gripper)}; }
     if (p.beading){ var bl = num(o.beadingQty) || (p.beadingExact?p.exactBeading:Math.ceil(p.beading / list.beadingLen - 1e-9)); out.beading = {needQty:bl, needUnit:'lengths', amount:round2(bl * list.beading), text:(p.beadingExact?'Measured beading quantity; perimeter ':'About ') + fmtM(p.beading) + ' m round the walls, so ' + bl + (bl === 1 ? ' length' : ' lengths') + ' of ' + list.beadingLen + ' m × ' + money(list.beading)}; }
     var bars = Object.keys(BAR_KINDS).reduce(function(t, k){ return t + (Number(p.bars[k]) || 0); }, 0);
     if(bars){var items=barItems(job,saved);out.bars={amount:round2(items.reduce(function(n,b){return n+b.qty*b.unitPrice;},0)),barItems:items,text:items.map(function(b){return b.qty+' × '+b.label+' × '+money(b.unitPrice);}).join('; ')};}
@@ -1310,16 +1344,30 @@ window.IFDLogic = (function(){
       if(l.key==='vinylSpray'){out.push(Object.assign({},o,{kind:'pick',qty:num(l.needQty)||vinylSprayRooms(job).length||1,unit:'cans',find:'tag:accessory_adhesive',rooms:vinylSprayRooms(job).map(r=>r.name||'Room').join(', ')}));return;}
       if (isService(t)) o.kind = 'service';
       else if (/carpet|flooring|laminate|vinyl|lvt|spc|engineered|\bwood\b|plank/i.test(t)) o.kind = 'goods';
-      else if (/underlay/i.test(t)){roomUnderlays(job,q.options).forEach(function(g,i){out.push(Object.assign({},o,{label:'Underlay — '+g.title,kind:'pick',unit:'m²',qty:g.area,price:i?0:o.price,sub:'for '+g.rooms.join(', '),rooms:g.rooms.join(', '),pickId:g.id||(!g.carpet||!p.underlayFlooring?o.pickId:''),find:g.carpet?'tag:accessory_underlay AND tag:for_carpet':'tag:accessory_underlay AND NOT tag:for_carpet'}));});return;}
-      else if (/gripper/i.test(t)){ o.kind = 'pick'; o.qty = num(l.needQty) || Math.ceil(p.gripper / priceList(q.rates).gripperLen - 1e-9) || 1; o.unit = l.needUnit || 'lengths'; o.find = 'tag:accessory_gripper'; }
+      else if (/underlay/i.test(t)){roomUnderlays(job,q.options).forEach(function(g,i){var rw=priceList(q.rates).underlayRollW;out.push(Object.assign({},o,{label:'Underlay — '+g.title,kind:'pick',unit:'m²',qty:g.area,price:i?0:o.price,sub:(g.carpet&&rw>0?fmtM(Math.ceil(g.area/rw*10-1e-6)/10)+' m off a '+rw+' m wide roll, ':'')+'for '+g.rooms.join(', '),rooms:g.rooms.join(', '),pickId:g.id||(!g.carpet||!p.underlayFlooring?o.pickId:''),find:g.carpet?'tag:accessory_underlay AND tag:for_carpet':'tag:accessory_underlay AND NOT tag:for_carpet'}));});return;}
+      else if (/gripper/i.test(t)){ o.kind = 'pick'; o.qty = num(l.needQty) || gripperNeed(p, priceList(q.rates).gripperLen).lengths || 1; o.unit = l.needUnit || 'lengths'; o.find = 'tag:accessory_gripper'; var gnd=gripperNeed(p, priceList(q.rates).gripperLen); if(gnd.drawn) o.sub = fmtM(gnd.metres) + ' m fitted after doorways and stair heads; each stair strip a whole piece, offcuts used on the walls'; }
       else if (/beading|scotia/i.test(t)){ o.kind = 'pick'; o.qty = num(l.needQty) || Math.ceil(p.beading / priceList(q.rates).beadingLen - 1e-9) || 1; o.unit = l.needUnit || 'lengths'; o.find = 'tag:accessory_beading'; }
-      else if (/door ?bar|threshold/i.test(t)){ o.kind = 'pick'; o.qty = bars || 1; o.sub = barKinds.map(function(k){ return p.bars[k] + ' ' + BAR_KINDS[k].toLowerCase(); }).join(', '); o.find = 'tag:accessory_doorbar'; }
+      else if (/door ?bar|threshold/i.test(t)){ o.kind = 'pick'; o.qty = bars || 1; o.sub = barKinds.map(function(k){ return p.bars[k] + ' ' + BAR_KINDS[k].toLowerCase(); }).join(', '); var dw=doorways(job); if(dw.length) o.sub += ' · ' + dw.map(function(x){ return x.where + ' ' + fmtM(x.width) + ' m'; }).join('; '); o.find = 'tag:accessory_doorbar'; }
       else if (/glue|adhesive/i.test(t)){ o.kind = 'pick'; o.find = 'tag:accessory_adhesive'; o.qty=num(l.needQty)||1; o.unit=l.needUnit||'items'; }
       else if (/trim|nosing|primer/i.test(t)) o.kind = 'pick';
       if(o.kind==='pick' && /underlay/i.test(t) && p.underlayCarpet && !p.underlayFlooring && q.options) o.sub=q.options.underlay==='12'?'Superior 12mm':'Super Soft 10mm';
       out.push(o);
     });
     return out;
+  }
+  /* What the warehouse hands over for a job besides the carpet and flooring: exact amounts worked out from the measure,
+     so nothing extra goes out in the van. Uses the quote's numbers where a quote has been priced. */
+  function giveOut(job,q){
+    var list=priceList(q&&q.rates),p=pricingOf(job),rows=[],ql=q?quoteLines(q):[],line=function(re){return ql.filter(function(l){return re.test(String(l.key||'')+' '+l.label);})[0]||null;};
+    roomUnderlays(job,q&&q.options).forEach(function(g){
+      if(g.carpet){var m=list.underlayRollW>0?Math.ceil(g.area/list.underlayRollW*10-1e-6)/10:0;rows.push({what:'Underlay · '+g.title,give:fmtM(g.area)+' m²',how:m?fmtM(m)+' m off a '+list.underlayRollW+' m wide roll':'',rooms:g.rooms.join(', ')});return;}
+      var c=num(g.product&&g.product.cov),n=c?Math.ceil(g.area/c-1e-9):0;rows.push({what:'Underlay · '+g.title,give:n?n+(n===1?' roll':' rolls'):fmtM(g.area)+' m²',how:fmtM(g.area)+' m² to cover'+(c?', '+fmtM(c)+' m² per roll':''),rooms:g.rooms.join(', ')});});
+    if(p.gripper){var gn=gripperNeed(p,list.gripperLen),gl=line(/gripper/i),n=num(gl&&gl.needQty)||gn.lengths,by={};p.gripperPieces.forEach(function(x){var k=x.part==='stairs'?x.room+' stairs':x.room;by[k]=round2((by[k]||0)+x.len);});
+      rows.push({what:'Gripper',give:n+(n===1?' length':' lengths')+' of '+list.gripperLen+' m',how:gn.drawn?fmtM(gn.metres)+' m fitted after doorways and stair heads. Each stair strip is one whole piece; the offcuts go on the walls.':'About '+fmtM(p.gripper)+' m round the walls',rooms:Object.keys(by).map(function(k){return k+' '+fmtM(by[k])+' m';}).join(', ')});}
+    var dw=doorways(job),kinds={};dw.forEach(function(x){(kinds[x.kind]=kinds[x.kind]||[]).push(x);});
+    Object.keys(p.bars).filter(function(k){return p.bars[k];}).forEach(function(k){var ds=kinds[k]||[];rows.push({what:'Door bar · '+(BAR_KINDS[k]||k),give:String(p.bars[k]),how:ds.length?ds.map(function(x){return fmtM(x.width)+' m';}).join(', ')+(ds.some(function(x){return x.width>0.9;})?' (wider than 0.9 m: needs a long bar)':''):'',rooms:ds.map(function(x){return x.where;}).join('; ')});});
+    if(p.beading){var bl=line(/beading|scotia/i),bn=num(bl&&bl.needQty)||(p.beadingExact?p.exactBeading:Math.ceil(p.beading/list.beadingLen-1e-9));rows.push({what:'Beading',give:bn+(bn===1?' length':' lengths')+' of '+list.beadingLen+' m',how:'About '+fmtM(p.beading)+' m',rooms:p.flooringRooms.join(', ')});}
+    return rows;
   }
   /* how many of a Shopify product an accessory needs: by what one covers (a 15 m² roll, a 2.4 m length) when the product
      says so, otherwise one for one. Staff can change the number. */
@@ -1792,7 +1840,7 @@ window.IFDLogic = (function(){
     levelFigures:levelFigures, isRoll:isRoll, unitFor:unitFor, fmtQty:fmtQty, ppmOf:ppmOf, rrpOf:rrpOf, rollPrice:rollPrice,
     linesOf:linesOf, stockLines:stockLines, payList:payList, paidOf:paidOf, balanceOf:balanceOf, shopTotal:shopTotal, creditOf:creditOf, fitterPaid:fitterPaid, fitterOwed:fitterOwed, owedText:owedText, receiptMessage:receiptMessage, fitterDue:fitterDue, quoteFitting:quoteFitting, longDay:longDay,
     MSG_STATE:MSG_STATE, MSG_TONE:MSG_TONE, MSG_KIND:MSG_KIND, msgsOf:msgsOf, msgWent:msgWent, msgWhen:msgWhen, msgsFor:msgsFor, msgFailed:msgFailed, msgText:msgText, bookingSnap:bookingSnap, confirmLast:confirmLast, confirmChanges:confirmChanges, confirmState:confirmState, confirmMessage:confirmMessage, confirmText:confirmText, confirmSubject:confirmSubject, confirmRevNo:confirmRevNo, bookingRev:bookingRev, snapChanges:snapChanges, cuttingInputKey:cuttingInputKey, cuttingApproved:cuttingApproved, underlayArea:underlayArea, cutSize:cutSize, prepNotes:prepNotes, preparationEstimate:preparationEstimate,preparationNotice:preparationNotice,subfloorNotice:subfloorNotice, arrivalLine:arrivalLine, receiptSubject:receiptSubject, receiptText:receiptText, accUnits:accUnits, accUnit:accUnit,
-    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
+    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, giveOut:giveOut, gripperPieces:gripperPieces, packStrips:packStrips, gripperNeed:gripperNeed, doorways:doorways, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
     canConfirmDiary:canConfirmDiary, canComplete:canComplete, hasShopifyDocs:hasShopifyDocs, warningsOf:warningsOf, searchJobs:searchJobs,
     needsArrival:needsArrival, arrivalConfirmed:arrivalConfirmed, arrivalState:arrivalState, triesOf:triesOf, visitsOf:visitsOf, BACK_REASONS:BACK_REASONS, backsOf:backsOf, backOpen:backOpen, backReason:backReason,
     FEATURE_STRIPS:FEATURE_STRIPS, featureStripItems:featureStripItems, PREMIUM_BAR_TYPES:PREMIUM_BAR_TYPES, PREMIUM_BAR_COLOURS:PREMIUM_BAR_COLOURS, PREMIUM_BARS:PREMIUM_BARS, barItems:barItems, supplierMissing:supplierMissing, supplierRisk:supplierRisk, supplierLead:supplierLead, BAR_KINDS:BAR_KINDS, specOf:specOf, specBars:specBars, toPrice:toPrice, quoted:quoted, CHASE_DAYS:CHASE_DAYS, CHASE_OUT:CHASE_OUT, quoteSent:quoteSent, chasesOf:chasesOf, quoteWait:quoteWait, quoteStage:quoteStage, orderNeeded:orderNeeded, onOrder:onOrder, cutsOf:cutsOf, toCut:toCut, quotesOf:quotesOf, quoteOf:quoteOf, quoteLines:quoteLines, quoteTotal:quoteTotal, quoteMessage:quoteMessage, quoteText:quoteText, quoteSubject:quoteSubject, quoteRef:quoteRef, quoteParts:quoteParts, quoteFeeNotice:quoteFeeNotice, fittingPackage:fittingPackage, jobFees:jobFees, wordsOf:wordsOf, DEFAULT_TERMS:DEFAULT_TERMS, DEFAULT_PREP:DEFAULT_PREP, quoteRows:quoteRows, PRICE_DEFAULTS:PRICE_DEFAULTS, PRICE_FIELDS:PRICE_FIELDS, PRICE_PLAIN:PRICE_PLAIN, priceList:priceList, discountsOf:discountsOf, floorKind:floorKind, choiceOf:choiceOf, woodRooms:woodRooms, catalogue:catalogue, roomUnderlays:roomUnderlays, packPlan:packPlan, packSignature:packSignature, covClash:covClash, discounted:discounted, isFitting:isFitting, hasSize:hasSize, firstName:firstName, lastFindings:lastFindings, HSL_RE:HSL_RE, hslOf:hslOf, hslArea:hslArea, hslText:hslText, stairRun:stairRun, carpetPlan:carpetPlan, roomWidths:roomWidths, planFor:planFor, carpetGroups:carpetGroups, supplyPlan:supplyPlan, cutPlanSignature:cutPlanSignature, CUT_EXTRA:CUT_EXTRA, pricingOf:pricingOf, saleMissing:saleMissing,
@@ -3425,7 +3473,7 @@ function drawSheet(){
       btn('Close', closeSheet, 'sm')),
     h('div', {class:'panel-body'},
       backCard, warns.filter(w => !(bo && w.text.indexOf('Sent back by ') === 0) && !(confirmBanner && /^(Fitting confirmation not sent|Needs reconfirmation)/.test(w.text))).map(w => h('div', {class:'banner ' + w.tone}, h('p', {text:w.text}))),
-      L.roomsOf(job).some(r=>(L.specOf(r)||{}).floor==='carpet') ? h('div',{class:'card'},h('h3',{text:'Cutting plan approval'}),h('p',{text:L.cuttingApproved(job)?'Approved cutting plan controls this quote and its stock requirements.':'Approve the cutting plan before sending the quote.'}),btn('Review & approve cutting plan',()=>approveCuttingDialog(job),'pri'),L.cuttingApproved(job)?h('a',{class:'btn',href:'/cutting-plan?job='+encodeURIComponent(job.id),target:'_blank',rel:'noopener',text:'Print full cutting plan'}):null) : null, h('a',{class:'btn',href:'/job-layout?job='+encodeURIComponent(job.id),target:'_blank',rel:'noopener',text:'View / print connected room layout'}), job.measureHandover ? h('div',{class:'card'},h('h3',{text:'Estimator job package — review price & email'}),h('p',{text:'Measurements, room plans, products, accessories, preparation notes and customer signature are saved together below. Next: review the price, approve the cutting plan and email the branded quote.'}),btn('Review price & email quote',()=>quoteDialog(job),'pri'),h('p',{text:job.measureHandover.name+' · '+job.measureHandover.at}),h('p',{text:job.measureHandover.statement}),measureSignaturePicture(job.measureHandover),h('p',{text:'Rooms: '+job.measureHandover.rooms.map(r=>r.name).join(', ')}),h('p',{text:'Signed measurement record saved on this job. Check any later changes before pricing.'})) : null, toPriceBanner, orderBanner, cutBanner, confirmBanner, priceQuoteCard, msgsCard, customerSignCard, custCard, pricingCard, briefCard, itemsCard, checksCard(job), diaryCard, arrivalCard, visitsCard, backLog, moneyCard, notesCard, quoteCard, finishCard,
+      L.roomsOf(job).some(r=>(L.specOf(r)||{}).floor==='carpet') ? cuttingCard(job) : null, h('a',{class:'btn',href:'/job-layout?job='+encodeURIComponent(job.id),target:'_blank',rel:'noopener',text:'View / print connected room layout'}), job.measureHandover ? h('div',{class:'card'},h('h3',{text:'Estimator job package — review price & email'}),h('p',{text:'Measurements, room plans, products, accessories, preparation notes and customer signature are saved together below. Next: review the price and email the branded quote. The cutting plan and exact accessory amounts are worked out automatically.'}),btn('Review price & email quote',()=>quoteDialog(job),'pri'),h('p',{text:job.measureHandover.name+' · '+job.measureHandover.at}),h('p',{text:job.measureHandover.statement}),measureSignaturePicture(job.measureHandover),h('p',{text:'Rooms: '+job.measureHandover.rooms.map(r=>r.name).join(', ')}),h('p',{text:'Signed measurement record saved on this job. Check any later changes before pricing.'})) : null, toPriceBanner, orderBanner, cutBanner, confirmBanner, priceQuoteCard, msgsCard, customerSignCard, custCard, pricingCard, briefCard, itemsCard, checksCard(job), diaryCard, arrivalCard, visitsCard, backLog, moneyCard, notesCard, quoteCard, finishCard,
       h('div', {class:'card'}, h('h3', {}, 'History'), h('div', {class:'log'}, logs.map(x => h('div', {text:whenText(x.at) + '  ' + nameOf(x.by) + ': ' + x.text}))))));
   s.replaceChildren(panel);
   panel.querySelector('.panel-body').scrollTop = top;
@@ -3893,6 +3941,16 @@ function reviewCutPlanDialog(job){
     const cp={signature:L.cutPlanSignature(job,r),cuts:rows.map(c=>({w:Number(c.w),len:Math.ceil(Number(c.len)*10-1e-8)/10,note:c.note.trim()})),byName:name,at:nowISO()};
     try{await patchJob(job.id,{rooms:{[r.k]:{cutPlan:cp}}},'Reviewed cutting plan for '+r.name+' saved by '+name);const next=JSON.parse(JSON.stringify(job));next.rooms[r.k].cutPlan=cp;quoteDialog(next);}catch(e){s.say(explain(e),true);}
   },'pri')]));
+}
+/* The cutting plan makes itself (lib/auto-cutting.js). Staff only step in for patterned carpet or to set widths by hand. */
+function cuttingCard(job){
+ const a=job.cuttingApproval,ok=L.cuttingApproved(job),auto=ok&&a.auto,print=ok?h('a',{class:'btn'+(auto?' pri':''),href:'/cutting-plan?job='+encodeURIComponent(job.id),target:'_blank',rel:'noopener',text:'Print pick sheet & cutting plan'}):null;
+ if(auto){const saved=L.round2((a.baselineArea||0)-a.area),turned=(a.plan&&a.plan.turned)||[],roll=(a.supply&&a.supply.groups||[]).map(g=>L.fmtM(g.cut)+' m of the '+g.w+' m roll').join(' and ');
+  return h('div',{class:'card'},h('h3',{text:'Cutting plan · made automatically'}),h('p',{text:a.area.toFixed(2)+' m² of carpet: '+roll+'.'+(saved>0.004?' That is '+saved.toFixed(2)+' m² less than cutting room by room, and the quote is priced on it.':'')}),turned.length?h('p',{text:'Turned to run across the room: '+turned.join(', ')+'.'}):null,h('p',{text:'Exact underlay, gripper and door bars are on the pick sheet.'}),h('div',{class:'row'},print,btn('Set roll widths by hand',()=>configureCuttingDialog(job),'sm')));}
+ if(ok)return h('div',{class:'card'},h('h3',{text:'Cutting plan'}),h('p',{text:'Approved by '+(a.byName||'the shop')+'. It controls this quote and its stock requirements.'}),h('div',{class:'row'},print,btn('Review cutting plan',()=>approveCuttingDialog(job),'sm')));
+ if(job.cuttingAuto&&job.cuttingAuto.note)return h('div',{class:'card'},h('h3',{text:'Cutting plan'}),h('p',{text:job.cuttingAuto.note}),btn('Plan the cuts by hand',()=>approveCuttingDialog(job),'pri'));
+ if(!job.cuttingSpec&&!L.quoteOf(job)&&job.status==='open'&&!job.accepted)return h('div',{class:'card'},h('h3',{text:'Cutting plan'}),h('p',{text:'Floor Pilot is working out the cutting plan. It shows here in a few seconds.'}));
+ return h('div',{class:'card'},h('h3',{text:'Cutting plan approval'}),h('p',{text:'Approve the cutting plan before sending the quote.'}),btn('Review & approve cutting plan',()=>approveCuttingDialog(job),'pri'));
 }
 async function approveCuttingDialog(job,continueToEmail=false){
  if(!job.cuttingSpec){configureCuttingDialog(job);return;}
