@@ -20,6 +20,12 @@ test('mixed rooms total once; supply-only rooms, collections and repeat visits d
 test('saved quotes are immutable and branded email explains included charges without increasing fitter payment',()=>{
  const j=job(),q={lines:[{label:'Flooring',price:242.16},{label:'Underlay',price:90},{label:'Beading',price:40},{label:'Plywood floor preparation',price:280},{label:'Fitting',price:440},{key:'arrangement',label:'Fitting arrangement & support',price:30},{key:'delivery',label:'Delivery',price:25}]},before=JSON.stringify(q);
  assert.equal(L.quoteParts(q).total,1147.16);assert.equal(L.quoteParts(q).shopTotal,707.16);assert.equal(L.quoteFitting(q),440);
- const html=require('../lib/quote-email').html({job:j,q,L});assert.match(html,/already included in your quoted total/);assert.match(html,/not an additional charge/);assert.match(html,/£707.16/);assert.match(html,/£440.00/);assert.match(html,/Fitting arrangement &amp; support/);assert.equal(JSON.stringify(q),before);
+ const html=require('../lib/quote-email').html({job:j,q,L});assert.match(html,/is already in your quote/);assert.match(html,/Please do not pay the fitter the full £[\d,.]+\./);assert.match(html,/How your fitting price is split/);assert.doesNotMatch(html,/Less:|arrangement &amp; support fee/);assert.match(html,/£707.16/);assert.match(html,/£440.00/);assert.match(html,/Fitting arrangement &amp; support/);assert.equal(JSON.stringify(q),before);
  const old={lines:[{label:'Flooring',price:100},{label:'Fitting',price:120}]};assert.equal(L.quoteParts(old).total,220);assert.equal(L.quoteFeeNotice(old),'');
+});
+test('new quotes name the shop part as aftercare and offcut removal, and it stays with the shop not the fitter',()=>{
+ const q={lines:[{label:'Fitting',price:440},{key:'arrangement',label:'Fitting aftercare & offcut removal',price:30},{key:'delivery',label:'Delivery',price:25}]};
+ const p=L.quoteParts(q);assert.equal(p.fitTotal,440);assert.equal(p.shopTotal,55);assert.equal(JSON.stringify(L.fittingPackage(q)),JSON.stringify({fee:30,fitter:440,total:470}));
+ assert.equal(L.discounted('Fitting aftercare & offcut removal',30,20),30);
+ const n=L.quoteFeeNotice(q);assert.match(n,/Your fitting price of £470.00 is already in your quote/);assert.match(n,/£30.00 of it is paid to us for aftercare and offcut removal/);assert.match(n,/the other £440.00 goes straight to your fitter/);assert.doesNotMatch(n,/fee|—|additional charge/i);
 });
