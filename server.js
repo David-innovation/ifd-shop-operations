@@ -317,7 +317,7 @@ function create(opts){
     if(p==='/estimator-access'&&req.method==='GET'){if(user.role!=='owner')return fail(res,403,'forbidden','Only the owner can manage estimator access.');return page(res,pub('estimator-access.html'));}
     if(p==='/api/estimator-access'){
       if(user.role!=='owner')return fail(res,403,'forbidden','Only the owner can manage estimator access.');
-      const access=require('./lib/estimator-access').make({st,q,ensureUser,appointments,now,broadcast,texter,baseUrl:env.PUBLIC_URL||env.APP_URL||'https://ifd-shop-operations.onrender.com'});
+      const access=require('./lib/estimator-access').make({st,q,ensureUser,appointments,now,broadcast,texter,baseUrl:env.PUBLIC_URL||env.APP_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com'});
       return send(res,200,req.method==='GET'?access.list():await access.action(await readJson(req),user));
     }
     if(p==='/document'&&req.method==='GET'){
@@ -352,7 +352,7 @@ function create(opts){
       const dest=store.docPath('stafflinks/'+user.id),old=st.getDoc(dest.path).data||{};
       if(['sending','unsure'].includes(old.state))return fail(res,409,'pending','The earlier text needs checking before sending again.');
       if(old.at&&now()-Date.parse(old.at)<60000)return fail(res,429,'rate_limited','The link was just sent. Please check your texts.');
-      const body='Welcome to Innovation Flooring Direct. Your fitter diary: https://ifd-shop-operations.onrender.com/fitter Enter your mobile, tap Text me a code, then enter the new code to sign in. Your assigned jobs are ready to view.';
+      const body='Welcome to Innovation Flooring Direct. Your fitter diary: '+String(env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com').replace(/\/$/,'')+'/fitter Enter your mobile, tap Text me a code, then enter the new code to sign in. Your assigned jobs are ready to view.';
       st.setDoc(dest,{state:'sending',at:iso(),to:user.mobile});
       try{const result=await texter.send(user.mobile,body);st.setDoc(dest,{state:'sent',at:iso(),to:user.mobile,ref:result.ref});st.audit(user.id,'texted own sign-in link',result.ref);return send(res,200,{ok:true,state:'sent',ref:result.ref});}
       catch(e){st.setDoc(dest,{state:e.unsure?'unsure':'failed',at:iso(),to:user.mobile});return fail(res,502,'send_failed',e.message||'Text could not be sent.');}
