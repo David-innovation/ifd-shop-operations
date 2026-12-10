@@ -4,6 +4,25 @@ const { create } = require('../server'), fake = require('../testkit/fake-shopify
 const fakeMail = require('../testkit/fake-mail'), fakeTwilio = require('../testkit/fake-twilio');
 
 const OWNER = '+447700900001', SHOPM = '+447700900002', FITTER = '+447700900003';
+test('keep me signed in: a shop computer stays signed in, renewed on use; unticked ends with the browser',async()=>{
+ const s=await boot();try{
+  const owner=await s.signIn(OWNER),password='Test-only quiet harbour pebble';
+  assert.equal((await s.req('POST','/api/shop-password',{password,confirm:password},owner)).status,200);
+  const keep=await s.req('POST','/api/login/password',{username:'shop',password,remember:true}),kc=keep.headers.get('set-cookie');
+  assert.equal(keep.status,200);assert.match(kc,/Max-Age=31536000/);
+  const cookie=kc.split(';')[0],db=s.app.store.db,row=()=>db.prepare('SELECT * FROM sessions WHERE remember = 1').get();
+  assert.equal(row().remember,1);assert.ok(row().expires-s.clock.t>364*86400000);
+  s.clock.t+=40*86400000;
+  const use=await s.req('GET','/api/staff-help',undefined,cookie);assert.equal(use.status,200);assert.match(use.headers.get('set-cookie')||'',/Max-Age=31536000/);
+  assert.ok(row().expires-s.clock.t>364*86400000,'using the computer pushes the sign-out a year ahead again');
+  s.clock.t+=300*86400000;assert.equal((await s.req('GET','/api/staff-help',undefined,cookie)).status,200,'still signed in 340 days after signing in');
+  const once=await s.req('POST','/api/login/password',{username:'shop',password,remember:false});
+  assert.equal(once.status,200);assert.doesNotMatch(once.headers.get('set-cookie').split(/,\s*ifd_trial/)[0],/Max-Age/,'unticked: ends when the browser closes');
+  const oc=once.headers.get('set-cookie').split(';')[0];s.clock.t+=13*3600000;assert.equal((await s.req('GET','/api/staff-help',undefined,oc)).status,401);
+  const again='Test-only amber thistle rowan',owner2=await s.signIn(OWNER);assert.equal((await s.req('POST','/api/shop-password',{password:again,confirm:again},owner2)).status,200,'the owner resets the shop password without knowing the old one');
+  assert.equal((await s.req('GET','/api/staff-help',undefined,cookie)).status,401,'changing the shop password signs every shop computer out');
+ }finally{s.stop();}
+});
 test('shop password routes enforce roles, preserve owner access and support two shop computers',async()=>{
  const s=await boot();try{
   const owner=await s.signIn(OWNER),oldShop=await s.signIn(SHOPM),password='Test-only silver forest lantern';

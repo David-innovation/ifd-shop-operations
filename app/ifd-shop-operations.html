@@ -2467,7 +2467,7 @@ function paintTabs(){
  const box=$('#tabs');box.dataset.grouped='1';box.replaceChildren();
  const active=NAV_GROUPS.find(g=>g.id===S.view||g.pages.some(p=>p[0]===S.view))||NAV_GROUPS[0];
  NAV_GROUPS.forEach(g=>box.append(h('button',{type:'button',class:'tab'+(g===active?' on':''),'aria-current':g===active?'page':null,onclick:()=>go(g.home),text:g.label})));
- let sub=$('#sectionLinks');if(!sub){sub=h('div',{id:'sectionLinks',class:'section-links','aria-label':'Pages in this section'});box.parentElement.append(sub);}sub.replaceChildren();sub.hidden=active.id==='today'&&S.me.role!=='owner';if(S.me.role==='owner')sub.append(h('a',{class:'section-link',href:'/owner-overview',text:'Owner’s Overview'}),h('a',{class:'section-link',href:'/backups',text:'Backups'}));
+ let sub=$('#sectionLinks');if(!sub){sub=h('div',{id:'sectionLinks',class:'section-links','aria-label':'Pages in this section'});box.parentElement.append(sub);}sub.replaceChildren();sub.hidden=active.id==='today'&&S.me.role!=='owner';if(S.me.role==='owner')sub.append(h('a',{class:'section-link',href:'/owner-overview',text:'Owner’s Overview'}),h('a',{class:'section-link',href:'/backups',text:'Backups'}),h('a',{class:'section-link',href:'/shop-password',text:'Shop password'}));
  active.pages.filter(([id])=>S.me.role==='owner'||id!=='/goods-in-office').forEach(([id,label])=>sub.append(id.startsWith('/')?h('a',{class:'section-link',href:id,text:label}):h('button',{type:'button',class:'section-link'+(S.view===id?' on':''),'aria-current':S.view===id?'page':null,onclick:()=>go(id),text:label})));
 }
 function go(view, recordHistory = true){

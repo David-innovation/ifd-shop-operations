@@ -37,6 +37,9 @@ function create(opts){
   /* nightly records and pictures, emailed off the hosting; owner page at /backups */
   const backupTo=env.BACKUP_TO||'david@innovationflooringdirect.com',backup=require('./lib/backup').make({st,dataDir,mailer,now,log,to:backupTo,version:VERSION,publicUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com',onSave:()=>broadcast('settings')});
   if(restored)st.audit('system','backup restored','');
+  /* "keep me signed in on this computer": a remembered sign-in lasts a year and every day it is used pushes that on */
+  if(!db.prepare('PRAGMA table_info(sessions)').all().some(c=>c.name==='remember'))db.exec('ALTER TABLE sessions ADD COLUMN remember INTEGER NOT NULL DEFAULT 0');
+  const REMEMBER_DAYS=365;
   const q = {
     userByMobile: db.prepare('SELECT * FROM users WHERE mobile = ?'), userById: db.prepare('SELECT * FROM users WHERE id = ?'),
     addUser: db.prepare('INSERT INTO users(id, name, mobile, role, active, created) VALUES(?, ?, ?, ?, 1, ?)'),
@@ -45,7 +48,7 @@ function create(opts){
     code: db.prepare('SELECT * FROM codes WHERE mobile = ?'),
     putCode: db.prepare('INSERT INTO codes(mobile, hash, expires, tries, sent, win) VALUES(?, ?, ?, 0, ?, ?) ON CONFLICT(mobile) DO UPDATE SET hash = excluded.hash, expires = excluded.expires, tries = 0, sent = excluded.sent, win = excluded.win'),
     tryCode: db.prepare('UPDATE codes SET tries = tries + 1 WHERE mobile = ?'), dropCode: db.prepare('UPDATE codes SET hash = \'\', expires = 0 WHERE mobile = ?'),
-    session: db.prepare('SELECT * FROM sessions WHERE hash = ?'), addSession: db.prepare('INSERT INTO sessions(hash, user, expires, created) VALUES(?, ?, ?, ?)'),
+    session: db.prepare('SELECT * FROM sessions WHERE hash = ?'), addSession: db.prepare('INSERT INTO sessions(hash, user, expires, created, remember) VALUES(?, ?, ?, ?, ?)'),
     dropSession: db.prepare('DELETE FROM sessions WHERE hash = ?'), dropSessionsOf: db.prepare('DELETE FROM sessions WHERE user = ?'), sweep: db.prepare('DELETE FROM sessions WHERE expires < ?'),
     addAsset: db.prepare('INSERT INTO assets(id, type, size, by, at) VALUES(?, ?, ?, ?, ?)'), asset: db.prepare('SELECT * FROM assets WHERE id = ?'), dropAsset: db.prepare('DELETE FROM assets WHERE id = ?')
   };
@@ -83,6 +86,7 @@ function create(opts){
   function userOf(req){
     const t = cookieOf(req); if (!t) return null;
     const s = q.session.get(hash(t)); if (!s || s.expires < now()) return null;
+    if(s.remember&&s.expires-now()<(REMEMBER_DAYS-1)*86400000){db.prepare('UPDATE sessions SET expires = ? WHERE hash = ?').run(now()+REMEMBER_DAYS*86400000,hash(t));req.renewCookie=t;}
     const estimatorTrial=s.user.startsWith('esttrial_');
     const restricted=s.user.startsWith('trial_');
     const u = q.userById.get(estimatorTrial?s.user.slice(9):restricted?s.user.slice(6):s.user);
@@ -96,10 +100,11 @@ function create(opts){
     }
     return u;
   }
-  function setSession(res, user){
-    const token = crypto.randomBytes(32).toString('base64url'), days = SHOP_ROLES.indexOf(user.role) !== -1 ? 14 : 30;
-    q.sweep.run(now()); q.addSession.run(hash(token), user.id, now() + days * 86400000, iso());
-    res.setHeader('set-cookie', 'ifd_s=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + days * 86400 + (secure ? '; Secure' : ''));
+  /* remember true: a year, renewed on use. remember false: until the browser closes (12 hours at most). Otherwise the usual 14 / 30 days. */
+  function setSession(res, user, opts={}){
+    const token = crypto.randomBytes(32).toString('base64url'), days = opts.remember===true ? REMEMBER_DAYS : opts.remember===false ? 0.5 : SHOP_ROLES.indexOf(user.role) !== -1 ? 14 : 30;
+    q.sweep.run(now()); q.addSession.run(hash(token), user.id, now() + days * 86400000, iso(), opts.remember===true ? 1 : 0);
+    res.setHeader('set-cookie', 'ifd_s=' + token + '; Path=/; HttpOnly; SameSite=Lax' + (opts.remember===false ? '' : '; Max-Age=' + Math.round(days * 86400)) + (secure ? '; Secure' : ''));
   }
   /* a change has to come from this system's own pages, not from a link on another site */
   function sameSite(req){
@@ -238,6 +243,7 @@ function create(opts){
   /* ---------- the router ---------- */
   async function handle(req, res){
     const url = new URL(req.url, 'http://x'), p = url.pathname, authUser=userOf(req);
+    if(req.renewCookie)res.setHeader('set-cookie','ifd_s='+req.renewCookie+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+REMEMBER_DAYS*86400+(secure?'; Secure':''));
     res.financeRestricted=authUser?.role!=='owner';
     const trial=authUser?.role==='owner'&&/(?:^|;\s*)ifd_trial=1(?:;|$)/.test(req.headers.cookie||'');
     const user=trial?{...authUser,id:'trial_'+authUser.id,name:authUser.name+' - fitter trial',role:'fitter',trial:true}:authUser, shopUser=user&&SHOP_ROLES.includes(user.role);
@@ -300,8 +306,8 @@ function create(opts){
     if (p === '/api/login/code' && req.method === 'POST') return requestCode(req, res);
     if (p === '/api/login/verify' && req.method === 'POST') return verifyCode(req, res);
     if(p==='/api/login/password'&&req.method==='POST'){
-      const u=await shopPassword.verify(await readJson(req),req.socket.remoteAddress);
-      const prior=cookieOf(req);if(prior)q.dropSession.run(hash(prior));setSession(res,u);
+      const body=await readJson(req),u=await shopPassword.verify(body,req.socket.remoteAddress);
+      const prior=cookieOf(req);if(prior)q.dropSession.run(hash(prior));setSession(res,u,{remember:body.remember===true?true:body.remember===false?false:undefined});
       res.setHeader('set-cookie',[res.getHeader('set-cookie'),'ifd_trial=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'+(secure?'; Secure':'')]);
       return send(res,200,{ok:true,role:'shop'});
     }
