@@ -40,7 +40,7 @@ function make(){
     product:{id:'gid://shopify/Product/71', title:'Harbour Engineered Herringbone', productType:'Real Wood Flooring', status:'ACTIVE', coverage:{value:'1.2'}, ppm:{value:JSON.stringify({amount:'68.78', currency_code:'GBP'})}}});
   const roll = (n, w, avail) => ({id:'gid://shopify/ProductVariant/' + n, title:'Roll R-' + n + ' · ' + w + 'm wide', sku:null, price:'0.00', inventoryQuantity:avail, inventoryPolicy:'DENY', rollNumber:{value:'R-' + n}, rollWidth:{value:String(w)}, rollLocation:null, rollStatus:null,
     inventoryItem:{id:'gid://shopify/InventoryItem/' + n, tracked:true, inventoryLevels:{nodes:[{location:{id:'gid://shopify/Location/1', name:'South Elgin Place'}, quantities:[{name:'available', quantity:avail}, {name:'on_hand', quantity:avail}, {name:'committed', quantity:0}, {name:'reserved', quantity:0}]}]}}});
-  const carpet = () => ({id:'gid://shopify/Product/80', title:'Silver twist carpet', productType:'Carpet roll', status:'ACTIVE', coverage:null, ppm:{value:JSON.stringify({amount:'10.0', currency_code:'GBP'})}});
+  const carpet = () => ({id:'gid://shopify/Product/80', title:'Silver twist carpet', productType:'Carpet roll', status:'ACTIVE', coverage:null, ppm:{value:JSON.stringify({amount:'10.0', currency_code:'GBP'})}, clearanceRrp:state.carpetRrp ? {value:String(state.carpetRrp)} : null});
   const rolls = () => [roll(801, 4, 300), roll(802, 5, 200)];
   /* accessories as the shop's catalogue has them: underlay sold by the roll and made for laminate and wood floors, and beading Shopify is not counting.
      There is no carpet underlay, gripper or door bar product. Stock of the tracked ones goes down when a draft reserves it and back up if that draft is deleted. */
