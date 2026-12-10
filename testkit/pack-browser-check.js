@@ -15,9 +15,9 @@ const {chromium}=require(process.env.PLAYWRIGHT),{create}=require('../server'),f
  if(gluedown)job.brief.choices[0].title='Meadow Oak';
  [[4,3],[4,2]].forEach((v,i)=>job.rooms['r'+i]={n:i+1,name:'Room '+(i+1),len:v[0],wid:v[1],area:v[0]*v[1],want:'c',status:'verified',source:'estimator',verBy:'Test',spec:{floor:'flooring',underlay:!wood&&!gluedown,beading:true}});
  app.store.setDoc(docPath('jobs/'+id),job);
- if(scenario==='laminate'){await page.goto(base);await page.fill('#mobile','07700900001');await page.click('#b1');await page.waitForSelector('#code:visible');await page.fill('#code',/code: (\d{6})/.exec(texts.at(-1))[1]);await page.click('#b2');}else await page.reload();
+ if(scenario==='laminate'){await page.goto(base);await page.locator('#chooseText').click({timeout:3000}).catch(()=>{});await page.fill('#mobile','07700900001');await page.click('#b1');await page.waitForSelector('#code:visible');await page.fill('#code',/code: (\d{6})/.exec(texts.at(-1))[1]);await page.click('#b2');}else await page.reload();
  await page.waitForFunction(()=>document.querySelector('#storeText')?.textContent==='Shopify live');
- await page.locator('#tabs').getByRole('button',{name:/Jobs/}).click();await page.locator('#view .row').filter({hasText:'ZZ TEST '+id}).first().click();await page.locator('#sheet').getByRole('button',{name:'Price it',exact:true}).click();
+ await page.getByRole('button',{name:'All jobs',exact:true}).click();await page.locator('#view .row').filter({hasText:'ZZ TEST '+id}).first().click();await page.locator('#sheet').getByRole('button',{name:'Price it',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#qcat0')?.textContent.includes('packs'));
  if(!wood&&!gluedown)await page.selectOption('select[id^=qundf]','gid://shopify/ProductVariant/9101');
  if(gluedown){await page.getByRole('checkbox',{name:'Glue-down LVT border',exact:true}).check();await page.getByRole('checkbox',{name:'Glue-down LVT border',exact:true}).uncheck();}
