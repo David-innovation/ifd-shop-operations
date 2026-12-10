@@ -1079,7 +1079,7 @@ window.IFDLogic = (function(){
   function isShopFee(label){ return /arrangement|fitting aftercare|delivery|distance travel/i.test(String(label || '')); }
   function isFitting(label){ return /fitting/i.test(String(label || '')) && !isShopFee(label); }
   function fittingPackage(q,fitterOverride){var p=quoteParts(q),fee=round2(p.shop.filter(l=>l.key==='arrangement'||/fitting arrangement|fitting aftercare/i.test(l.label)).reduce((n,l)=>n+num(l.price),0)),fitter=fitterOverride==null?p.fitTotal:num(fitterOverride);return {fee:fee,fitter:fitter,total:round2(fee+fitter)};}
-  function quoteFeeNotice(q,fitterOverride){var x=fittingPackage(q,fitterOverride),delivery=quoteLines(q).some(l=>l.key==='delivery'||/^delivery$/i.test(l.label)),parts=[];if(x.fee)parts.push('Your fitting price of '+money(x.total)+' is already in your quote. '+money(x.fee)+' of it is paid to us for aftercare and offcut removal, and the other '+money(x.fitter)+' goes straight to your fitter when the work is finished. Please do not pay the fitter the full '+money(x.total)+'.','For that, our team books and manages your fitter, keeps you up to date and takes away the offcuts and packaging from your new floor. If anything is not right after the fit, you call the shop and we sort it out with the fitter.');if(delivery)parts.push('Delivery is separate from fitting, already in your quote, and paid to the shop.');return parts.join('\n\n'); }
+  function quoteFeeNotice(q,fitterOverride){var x=fittingPackage(q,fitterOverride),delivery=quoteLines(q).some(l=>l.key==='delivery'||/^delivery$/i.test(l.label)),parts=[];if(x.fee)parts.push('Your fitting price of '+money(x.total)+' is already in your quote. '+money(x.fee)+' of it is paid to us for aftercare and offcut removal, and the other '+money(x.fitter)+' is your fitter\'s balance when the work is finished.','For that, our team books and manages your fitter, keeps you up to date and takes away the offcuts and packaging from your new floor. If anything is not right after the fit, you call the shop and we sort it out with the fitter.');if(delivery)parts.push('Delivery is separate from fitting, already in your quote, and paid to the shop.');return parts.join('\n\n'); }
   function quoteParts(q){
     var ls = quoteLines(q), shop = ls.filter(function(l){ return !isFitting(l.label); }), fit = ls.filter(function(l){ return isFitting(l.label); });
     var sum = function(a){ return round2(a.reduce(function(t, l){ return t + num(l.price); }, 0)); };
@@ -2084,6 +2084,7 @@ function startDb(){
     S.msgCfg = d.msgs && typeof d.msgs === 'object' ? d.msgs : {};
     S.words = d.words && typeof d.words === 'object' ? d.words : {};
     S.prices = d.prices && typeof d.prices === 'object' ? d.prices : {};
+    S.backup = d.backup && typeof d.backup === 'object' ? d.backup : {};
     onData();
   }, quiet);
   db.collection('bays').onSnapshot(snap => { S.homeBays = new Map(snap.docs.map(d => [d.id, d.data()])); onData(); }, quiet);
@@ -2414,7 +2415,7 @@ function paintTabs(){
  const box=$('#tabs');box.dataset.grouped='1';box.replaceChildren();
  const active=NAV_GROUPS.find(g=>g.id===S.view||g.pages.some(p=>p[0]===S.view))||NAV_GROUPS[0];
  NAV_GROUPS.forEach(g=>box.append(h('button',{type:'button',class:'tab'+(g===active?' on':''),'aria-current':g===active?'page':null,onclick:()=>go(g.home),text:g.label})));
- let sub=$('#sectionLinks');if(!sub){sub=h('div',{id:'sectionLinks',class:'section-links','aria-label':'Pages in this section'});box.parentElement.append(sub);}sub.replaceChildren();sub.hidden=active.id==='today'&&S.me.role!=='owner';if(S.me.role==='owner')sub.append(h('a',{class:'section-link',href:'/owner-overview',text:'Owner’s Overview'}));
+ let sub=$('#sectionLinks');if(!sub){sub=h('div',{id:'sectionLinks',class:'section-links','aria-label':'Pages in this section'});box.parentElement.append(sub);}sub.replaceChildren();sub.hidden=active.id==='today'&&S.me.role!=='owner';if(S.me.role==='owner')sub.append(h('a',{class:'section-link',href:'/owner-overview',text:'Owner’s Overview'}),h('a',{class:'section-link',href:'/backups',text:'Backups'}));
  active.pages.filter(([id])=>S.me.role==='owner'||id!=='/goods-in-office').forEach(([id,label])=>sub.append(id.startsWith('/')?h('a',{class:'section-link',href:id,text:label}):h('button',{type:'button',class:'section-link'+(S.view===id?' on':''),'aria-current':S.view===id?'page':null,onclick:()=>go(id),text:label})));
 }
 function go(view, recordHistory = true){
@@ -2436,6 +2437,9 @@ function banners(){
   const out = [textCreditBanner()];
   if (S.shop.state === 'wrong') out.push(h('div', {class:'banner bad'}, h('p', {class:'grow'}, h('b', {text:'Wrong Shopify store. '}), 'This system is connected to ' + S.shop.name + ', not Innovation Flooring Direct. Stock and sales are locked until the owner puts that right.'), btn('Check again', connectShop, 'sm')));
   else if (S.shop.state === 'down') out.push(h('div', {class:'banner warn'}, h('p', {class:'grow'}, h('b', {text:'Shopify is not connected. '}), S.shop.msg + ' Jobs and the diary still work. Stock and new sales are paused.'), btn('Try again', connectShop, 'sm')));
+  if (S.me?.role === 'owner' && S.db.state === 'ok'){ const b = S.backup || {}, old = !b.lastAt || Date.now() - Date.parse(b.lastAt) > 36 * 3600000;
+    if (b.state === 'failed') out.push(h('div', {class:'banner bad'}, h('p', {class:'grow'}, h('b', {text:'Last night’s backup did not go. '}), String(b.err || '')), h('a', {class:'btn sm', href:'/backups', text:'Backups'})));
+    else if (old && b.lastAt) out.push(h('div', {class:'banner warn'}, h('p', {class:'grow'}, h('b', {text:'No backup for over a day. '}), 'The last one was emailed ' + new Date(b.lastAt).toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long'}) + '.'), h('a', {class:'btn sm', href:'/backups', text:'Backups'}))); }
   if (S.db.state === 'off') out.push(h('div', {class:'banner bad'}, h('p', {}, h('b', {text:'The saved jobs cannot be reached. '}), 'Check the internet connection and reload the page.')));
   else if (S.db.state === 'slow') out.push(h('div', {class:'banner warn'}, h('p', {}, 'Still trying to reach the saved jobs. What you see may be out of date.')));
   if (S.db.state === 'ok' && !takeDone() && S.view !== 'stocktake') out.push(h('div', {class:'banner warn'}, h('p', {class:'grow'}, h('b', {text:'Awaiting opening stocktake. '}), 'Shopify’s stock figures have not been checked against the shelves, so do not rely on stock or allocation results yet.'), btn('Opening stocktake', () => go('stocktake'), 'sm')));

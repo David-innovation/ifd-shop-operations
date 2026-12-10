@@ -62,13 +62,22 @@ Shopify stays the single stock authority. This system never keeps a second stock
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | The mail server customer emails go out through. Port 465 (the default) or 587. For a Google mailbox: `smtp.gmail.com`, 465, the mailbox address, and an app password made for this system |
 | `EMAIL_FROM` | Who emails come from: `Innovation Flooring Direct <help@innovationflooringdirect.com>`. Has to be an address the mail server lets that mailbox send as |
 | `EMAIL_REPLY_TO` | Where a customer's reply goes: `help@innovationflooringdirect.com` |
+| `BACKUP_TO` | Where the nightly backup is emailed. Defaults to `david@innovationflooringdirect.com` |
 
 `help@` is its own Google mailbox (not an alias of the owner's), so `SMTP_USER` is `help@innovationflooringdirect.com` and `SMTP_PASS` is an app password made while signed in to Google as `help@`. The owner types `SMTP_PASS` into the hosting directly. It is never put in this repository or in a chat.
 | `SESSION_PEPPER` | Made by the hosting. Protects sign-in records |
 
 ## Where the records are and how they are kept safe
 
-Records and pictures are on the service's own disk (`DATA_DIR`). Still to do before real customer data goes in: a nightly copy kept off the service, and a restore carried out and written up.
+Records and pictures are on the service's own disk (`DATA_DIR`). Render's own disk snapshots are not relied on, so Floor Pilot keeps its own copy away from the hosting:
+
+- **Every night after 2am (shop time)** it takes a consistent copy of every record (jobs, payments, messages, people, settings and the trade side) while the shop keeps working, compresses it and emails it to `BACKUP_TO` (default `david@innovationflooringdirect.com`) through the same mailbox customer emails use. Sign-in sessions and one-time codes are left out of the copy.
+- **Pictures** follow in their own emails, only the ones saved since the last backup, in batches of about 15 MB, at most 8 emails a night (the rest go the next night).
+- **If a backup fails** it tries again within the hour, and the owner sees a warning on Today. The same warning shows if no backup has gone for 36 hours.
+- **The owner's Backups page** (`/backups`, linked beside Owner's Overview) shows the last backup, can email one straight away, downloads the records file, and puts a backup back.
+- **Putting a backup back**: upload the records file (and any picture files) and type RESTORE. Pictures go straight in; the records replace the current ones at the restart that follows. The records that were there are kept in a `before-restore-…` folder on the disk. Everyone signs in again.
+- Each file is a plain `.tar.gz` (a SQLite file plus a `manifest.json` with the counts), so it opens with any archive tool. Only these names are accepted back: nothing in a backup can be written outside the data folder.
+- `test/backup.test.js` proves the round trip: back up a working system, put it on an empty one, and get the same jobs, payments, people, pictures and trade invoices back.
 
 ## What has been proven so far
 

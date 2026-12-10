@@ -23,8 +23,12 @@ function make(){
           const parts=/multipart\/alternative/.test(h('Content-Type'))?body.split('--'+(/boundary="([^"]+)"/.exec(h('Content-Type'))||[])[1]).filter(x=>/Content-Type: text\//.test(x)):[];
           const decode=s=>Buffer.from(s.replace(/\s+/g,''),'base64').toString('utf8').replace(/\r\n/g,'\n');
           const part=kind=>{const x=parts.find(x=>x.includes('Content-Type: text/'+kind));return x?decode(x.slice(x.indexOf('\r\n\r\n')+4).trim()):'';};
+          /* a message with files: the first part is the message itself, the rest are the files, kept as bytes */
+          const mixed=/multipart\/mixed/.test(h('Content-Type')),chunks=mixed?body.split('--'+(/boundary="([^"]+)"/.exec(h('Content-Type'))||[])[1]).slice(1,-1).map(x=>x.replace(/^\r\n/,'')):[];
+          const files=chunks.slice(1).map(x=>{const hd=x.slice(0,x.indexOf('\r\n\r\n'));return {filename:(/filename="([^"]+)"/.exec(hd)||[])[1]||'',type:(/Content-Type: ([^;\r\n]+)/.exec(hd)||[])[1]||'',data:Buffer.from(x.slice(x.indexOf('\r\n\r\n')+4).replace(/\s+/g,''),'base64')};});
+          const first=chunks[0]||'',firstText=first?decode(first.slice(first.indexOf('\r\n\r\n')+4).trim()):'';
           state.got.push({from:cur.from, to:cur.to.slice(), subject:plain(h('Subject')), fromHeader:plain(h('From')), replyTo:h('Reply-To'), id:h('Message-ID'),
-            text:parts.length?part('plain'):decode(body),html:part('html'),head:head});
+            text:mixed?firstText:parts.length?part('plain'):decode(body),html:part('html'),head:head,files,size:raw.length});
           if (state.loseAnswer > 0){ state.loseAnswer--; sock.destroy(); return; }
           const answer = '250 2.0.0 OK queued as FAKE' + state.got.length; cur = {from:'', to:[]};
           if (state.slow > 0){ setTimeout(() => say(answer), state.slow); return; }      /* a mail server that takes its time to answer */

@@ -19,7 +19,7 @@ server and the text service, with made-up people, unless it says live. Nothing h
 |---|---|---|
 | 6 | Fitter and estimator access | Not started. They can sign in but get a holding page. |
 | 7 | Engineered-wood rules (herringbone £30/m², straight plank £22/m², glue £5/m², mandatory preparation) | Partly done with catalogue pricing: the pricing screen works out herringbone at £30/m², straight plank at £22/m² and glue at £5/m² from the price list, always adds the glue line, and will not save an engineered wood quote without floor preparation priced. Still open: a chevron fitting rate, whether preparation is the shop's money or the fitter's, and the same rules on a sale typed straight into the sale screen without a measure. |
-| 8 | Backups and a proven restore | Not started. Records are on the hosting disk only. |
+| 8 | Backups and a proven restore | Done Dec 2026. Nightly emailed copy of all records plus new pictures, owner Backups page with email-now, download and put-back, Today warning if a backup fails or is over 36 hours old. Round trip proven in `test/backup.test.js`. |
 
 ## Stage 3 (not started unless it says so)
 

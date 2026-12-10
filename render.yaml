@@ -48,6 +48,8 @@ services:
         value: "Innovation Flooring Direct <sales@innovationflooringdirect.com>"
       - key: EMAIL_REPLY_TO
         value: sales@innovationflooringdirect.com
+      - key: BACKUP_TO
+        value: david@innovationflooringdirect.com
       - key: SMTP_PASS
         sync: false
       - key: SESSION_PEPPER

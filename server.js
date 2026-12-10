@@ -16,7 +16,7 @@ const SKEL = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 function create(opts){
   opts = opts || {};
   const env = opts.env || process.env, log = opts.log || console.log, fetchImpl = opts.fetch || fetch, now = opts.now || (() => Date.now());
-  const dataDir = env.DATA_DIR || path.join(__dirname, 'data'), st = store.open(dataDir);
+  const dataDir = env.DATA_DIR || path.join(__dirname, 'data'), restored = require('./lib/backup').applyPending(dataDir, log), st = store.open(dataDir);
   const shop = require('./lib/local-stock').make({st,remote:shopifyLib.client(env, fetchImpl)}), sendText = opts.sendText || sms.sender(env, fetchImpl, log);
   const secure = env.INSECURE_COOKIES !== '1', pepper = env.SESSION_PEPPER || 'not-for-production';
   const hash = s => crypto.createHmac('sha256', pepper).update(String(s)).digest('hex');
@@ -34,6 +34,9 @@ function create(opts){
   const clearance=require('./lib/clearance').make({st,localStock:shop,goodsIn,now,broadcast});
   const rollEnds=require('./lib/roll-ends').make({st,shop,now,broadcast});
   const trade=require('./lib/trade').make({dataDir,now,mailer});
+  /* nightly records and pictures, emailed off the hosting; owner page at /backups */
+  const backupTo=env.BACKUP_TO||'david@innovationflooringdirect.com',backup=require('./lib/backup').make({st,dataDir,mailer,now,log,to:backupTo,version:VERSION,publicUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com',onSave:()=>broadcast('settings')});
+  if(restored)st.audit('system','backup restored','');
   const q = {
     userByMobile: db.prepare('SELECT * FROM users WHERE mobile = ?'), userById: db.prepare('SELECT * FROM users WHERE id = ?'),
     addUser: db.prepare('INSERT INTO users(id, name, mobile, role, active, created) VALUES(?, ?, ?, ?, 1, ?)'),
@@ -383,6 +386,20 @@ function create(opts){
       res.setHeader('set-cookie',[res.getHeader('set-cookie'),'ifd_trial=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'+(secure?'; Secure':'')]);return send(res,200,{ok:true,enabled:true});
     }
     res.financeRestricted=user.role!=='owner';
+    if(p==='/backups'||p==='/api/backup'||p.startsWith('/api/backup/')){
+      if(user.role!=='owner')return fail(res,403,'forbidden','Owner access only.');
+      if(p==='/backups'&&req.method==='GET')return page(res,pub('backups.html'));
+      if(p==='/api/backup'&&req.method==='GET')return send(res,200,{...backup.state(),to:backupTo,emailReady:!!mailer.ready,stale:backup.stale()});
+      if(p==='/api/backup/run'&&req.method==='POST'){try{return send(res,200,await backup.run(user.id));}catch(e){return fail(res,502,'backup_failed',e.message||'The backup could not be sent.');}}
+      if(p==='/api/backup/download'&&req.method==='GET'){const gz=backup.download();st.audit(user.id,'backup downloaded',String(gz.length));return send(res,200,gz,{'content-type':'application/gzip','content-disposition':'attachment; filename="floor-pilot-records-'+new Date(now()).toISOString().slice(0,10)+'.tar.gz"','cache-control':'no-store'});}
+      if(p==='/api/backup/restore'&&req.method==='POST'){
+        if(url.searchParams.get('confirm')!=='RESTORE')return fail(res,400,'confirm','Type RESTORE to confirm.');
+        let r;try{r=require('./lib/backup').stage(dataDir,[await readBody(req,40*1024*1024)]);}catch(e){return fail(res,e.status||400,'restore',e.message||'That file could not be restored.');}
+        st.audit(user.id,r.records?'backup records staged for restore':'backup pictures restored',JSON.stringify({pictures:r.pictures,check:r.check||null}));
+        send(res,200,{...r,restarting:r.records});if(r.records)(opts.restart||(()=>setTimeout(()=>process.exit(0),1500)))();return;
+      }
+      return fail(res,405,'method','Not allowed.');
+    }
     if(['/owner-overview','/api/owner-overview','/buying-report','/api/buying-report','/buying-comparison','/api/buying-comparison','/goods-in-office','/api/goods-in/office','/api/goods-in/cost','/api/goods-in/valuation'].includes(p)&&user.role!=='owner')return fail(res,403,'forbidden','Owner access only.');
     if(p==='/fitting-booking-practice'||p==='/api/fitting-booking-practice'){if(!SHOP_ROLES.includes(user.role))return fail(res,403,'forbidden','Shop access only.');if(req.method!=='GET')return fail(res,405,'method','Read only.');return p.startsWith('/api/')?send(res,200,require('./lib/fitting-booking-practice')(st,user,now)):page(res,pub('fitting-booking-practice.html'));}
     if(p==='/fitting-teams'&&req.method==='GET'){if(!SHOP_ROLES.includes(user.role))return fail(res,403,'forbidden','Shop access only.');return page(res,pub('fitting-teams.html'));}
@@ -520,9 +537,10 @@ function create(opts){
   const teams=require('./lib/fitting-teams').make({st,now,broadcast,cmds,texter});
   teams.seed();
   const teamBeat=setInterval(()=>teams.notify().catch(()=>log('Team notification check failed')),30000);teamBeat.unref();
+  const backupBeat=setInterval(()=>backup.tick().catch(()=>{}),Number(env.BACKUP_CHECK_MS)||600000);backupBeat.unref();
   const costBeat=setInterval(()=>{try{financePrivacy.make({st,L,now}).refresh();}catch(e){log('Owner cost refresh failed');}},60000);costBeat.unref();
   const beat = setInterval(() => listeners.forEach(r => { try { r.write(': keep\n\n'); } catch (e) {} }), 25000); beat.unref();
-  return { server, store:st, ensureUser, version:VERSION, rules:L, commands:cmds, dropLive(){ listeners.forEach(r => { try { r.end(); } catch (e) {} }); listeners.clear(); }, close(){ textCredit.stop();trade.close(); clearInterval(beat); clearInterval(costBeat); clearInterval(teamBeat); cmds.stop(); supplierMail.stop(); operationsInbox.stop(); performance.stop(); listeners.forEach(r => { try { r.end(); } catch (e) {} }); server.closeAllConnections && server.closeAllConnections(); server.close(); st.close(); },
+  return { server, store:st, backup, ensureUser, version:VERSION, rules:L, commands:cmds, dropLive(){ listeners.forEach(r => { try { r.end(); } catch (e) {} }); listeners.clear(); }, close(){ textCredit.stop();trade.close(); clearInterval(beat); clearInterval(backupBeat); clearInterval(costBeat); clearInterval(teamBeat); cmds.stop(); supplierMail.stop(); operationsInbox.stop(); performance.stop(); listeners.forEach(r => { try { r.end(); } catch (e) {} }); server.closeAllConnections && server.closeAllConnections(); server.close(); st.close(); },
     /* for the owner's tools and the tests */
     disableUser(id){ const u = q.userById.get(id); if (u){ q.setUser.run(u.name, u.role, 0, id); q.dropSessionsOf.run(id); } } };
 }

@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Backups · Floor Pilot</title><style>
+body{margin:0;background:#101114;color:#f8f8fa;font:16px system-ui}main{max-width:760px;margin:auto;padding:24px}a{color:#ffc7ce}h1{margin:14px 0 6px}p,li{line-height:1.6;color:#c4c5ce}
+article{background:#1c1d23;border:1px solid #393941;border-radius:14px;padding:20px;margin:16px 0}.ok{border-top:3px solid #2fbf71}.bad{border-top:3px solid #e51c43}.warn{border-top:3px solid #e8c279}
+.big{font-size:22px;font-weight:700;color:#fff;margin:4px 0 8px}dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:12px 0 0}dt{color:#9a9ba5;white-space:nowrap}dd{margin:0;overflow-wrap:anywhere;min-width:0}
+button,.btn{font:inherit;padding:12px 16px;border-radius:8px;border:1px solid #666;background:#25262d;color:#fff;cursor:pointer;text-decoration:none;display:inline-block;margin:6px 8px 0 0}button.pri{background:#be1334;border-color:#be1334}button:disabled{opacity:.5;cursor:wait}
+input{font:inherit;padding:10px;border-radius:8px;border:1px solid #666;background:#25262d;color:#fff;max-width:100%;box-sizing:border-box}label{display:block;margin:12px 0 4px}summary{cursor:pointer;font-weight:700}#msg{color:#ffcf75;min-height:1.4em}</style>
+<main><a href="/">← Floor Pilot</a><h1>Backups</h1><p>Every night after 2am, Floor Pilot emails a copy of all its records to you, kept away from the hosting. Pictures follow in their own emails, only the new ones each night.</p>
+<article id="status"><p>Checking…</p></article>
+<p id="msg" role="status"></p>
+<article><div class="big">Make a copy now</div><p>Send tonight's backup straight away, or download the records file to keep on your computer.</p><button class="pri" id="run" type="button">Email a backup now</button><a class="btn" href="/api/backup/download">Download records file</a></article>
+<article><details><summary>Put a backup back</summary>
+<p>Only use this to rebuild Floor Pilot after the records have been lost. It replaces every job, payment and message with the ones in the backup. The records that are there now are kept safely on the server in case you need them.</p>
+<ol><li>Choose the records file from the backup email, and any picture files from the same night and earlier.</li><li>Type RESTORE and press the button.</li><li>Floor Pilot restarts. Everyone signs in again.</li></ol>
+<label for="files">Backup files (.tar.gz)</label><input id="files" type="file" multiple accept=".gz,application/gzip">
+<label for="confirm">Type RESTORE</label><input id="confirm" autocomplete="off">
+<div><button id="restore" type="button">Put this backup back</button></div></details></article>
+</main>
+<script>
+const $=s=>document.querySelector(s),H={'x-ifd':'1'},msg=t=>{$('#msg').textContent=t;};
+const when=iso=>iso?new Date(iso).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/London'}):'';
+const mb=n=>n?(n/1048576).toFixed(n<1048576?2:1)+' MB':'';
+function el(t,a,...k){const e=document.createElement(t);Object.assign(e,a||{});e.append(...k.filter(x=>x!=null));return e;}
+async function load(){
+ const r=await fetch('/api/backup',{headers:H});if(!r.ok){$('#status').replaceChildren(el('p',{textContent:r.status===403?'Backups are for the owner only.':'Sign in first.'}));return;}
+ const s=await r.json(),box=$('#status');box.className='';box.replaceChildren();
+ if(!s.emailReady){box.className='bad';box.append(el('div',{className:'big',textContent:'Email is not set up'}),el('p',{textContent:'Backups go out by email, so nothing can be sent until the mailbox details are in the hosting settings.'}));return;}
+ if(s.state==='failed'){box.className='bad';box.append(el('div',{className:'big',textContent:'The last backup did not go'}),el('p',{textContent:s.err||'Unknown reason.'}),el('p',{textContent:'Tried '+when(s.failedAt)+'. It tries again within the hour.'}));}
+ else if(!s.lastAt){box.className='warn';box.append(el('div',{className:'big',textContent:'No backup sent yet'}),el('p',{textContent:'The first one goes out within ten minutes of Floor Pilot starting, or press Email a backup now.'}));}
+ else{box.className=s.stale?'warn':'ok';box.append(el('div',{className:'big',textContent:(s.stale?'Last backup: ':'Backed up ')+when(s.lastAt)}));}
+ if(s.lastAt)box.append(el('dl',{},el('dt',{textContent:'Sent to'}),el('dd',{textContent:s.to}),el('dt',{textContent:'Jobs'}),el('dd',{textContent:String(s.jobs??'')}),el('dt',{textContent:'Records file'}),el('dd',{textContent:mb(s.recordsBytes)}),el('dt',{textContent:'Emails'}),el('dd',{textContent:String(s.emails??'')}),el('dt',{textContent:'New pictures'}),el('dd',{textContent:String(s.pictures??0)+(s.picturesWaiting?' ('+s.picturesWaiting+' more batches go tomorrow night)':'')})));
+ else box.append(el('p',{textContent:'Backups will go to '+s.to+'.'}));
+}
+$('#run').onclick=async()=>{const b=$('#run');b.disabled=true;msg('Sending… this can take a minute.');try{const r=await fetch('/api/backup/run',{method:'POST',headers:H});const j=await r.json().catch(()=>({}));msg(r.ok?'Backup emailed to '+j.to+'.':(j.error?.message||'The backup could not be sent.'));}catch(e){msg('No answer from Floor Pilot. Check the connection and try again.');}b.disabled=false;load();};
+$('#restore').onclick=async()=>{
+ const files=[...$('#files').files];if(!files.length)return msg('Choose the backup files first.');if($('#confirm').value.trim()!=='RESTORE')return msg('Type RESTORE to confirm.');
+ if(!files.some(f=>/records/i.test(f.name)))return msg('Include the records file. Its name has the word records in it.');
+ files.sort((a,b)=>/records/i.test(a.name)-/records/i.test(b.name));const b=$('#restore');b.disabled=true;
+ try{for(const [i,f] of files.entries()){msg('Uploading '+(i+1)+' of '+files.length+': '+f.name);const r=await fetch('/api/backup/restore?confirm=RESTORE',{method:'POST',headers:H,body:f});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error?.message||'That file could not be restored.');}
+  msg('Backup put back. Floor Pilot is restarting. Sign in again in a minute. If it is not back within two minutes, press Restart on the service in Render.');setTimeout(()=>{location.href='/';},60000);}
+ catch(e){msg(e.message);b.disabled=false;}
+};
+load();
+</script>
