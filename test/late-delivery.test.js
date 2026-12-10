@@ -18,7 +18,7 @@ test('staff are emailed at once when the supplier confirms stock for the fitting
   await app.commands.lateDeliveries();
   const sent=box.state.got;assert.equal(sent.length,2,'early arrival is fine; same day and later are not');
   for(const m of sent){assert.deepEqual(m.to,['admin@innovationflooringdirect.com']);assert.match(m.subject,/^URGENT · Stock arrives after the fitting · IFD-501 · Mrs Reid$/);}
-  const late=sent.find(m=>/Fri 18 Dec/.test(m.text));assert.match(late.text,/Fitting: Thu 17 Dec with Lennox/);assert.match(late.text,/Oak 14mm engineered, 12 packs/);assert.match(late.text,/Our order IFD-PO-ABC123, supplier ref WI-778/);assert.doesNotMatch(late.text,/—/);
+  const late=sent.find(m=>/Fri 18 Dec/.test(m.text));assert.match(late.text,/Fitting: Thu 17 Dec with Lennox/);assert.match(late.text,/Oak 14mm engineered, 12 packs/);assert.match(late.text,/Our order IFD-PO-ABC123, supplier ref WI-778/);assert.doesNotMatch(late.text,/—/);assert.doesNotMatch(late.text,/Please check your fitting before paying/,'customer payment note is not put on a staff alert');
   assert.ok(sent.some(m=>/the fitting day itself/.test(m.text)));
   assert.equal(app.store.getDoc('jobs/late').data.msgs[Object.keys(app.store.getDoc('jobs/late').data.msgs)[0]].state,'sent','recorded on the job');
   await app.commands.lateDeliveries();assert.equal(box.state.got.length,2,'not sent twice');
