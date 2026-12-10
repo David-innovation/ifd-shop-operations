@@ -39,3 +39,17 @@ test('a link with no steps at either end is dropped quietly, and the drawing edi
  try{const r=t.save('top',{...top(),stairTo:'hall'});assert.equal(r.warning,'');assert.equal(t.job().rooms.top.drawing.stairTo,'');assert.equal(t.job().rooms.hall.drawing.stairTo,'');}finally{t.done();}
  const editor=fs.readFileSync(path.join(__dirname,'../public/room-drawing-editor.js'),'utf8');assert.doesNotMatch(editor,/stairTo:'',stairDirection:''\}\}/);assert.match(editor,/otherLevel\}\)/);assert.match(editor,/function linkTo\(/);
 });
+
+test('the estimator\'s order: hall steps entered with no start wall and no floors set, landing linked later, start wall tapped last',()=>{
+ const bare=()=>{const h=hall();delete h.stairJoin;h.level='';return h;};
+ const t=setup({hall:{name:'Entrance hall',drawing:D.clean(bare()),spec:{floor:'carpet'}},top:{name:'First-floor landing',drawing:D.clean({...top(),level:'',stairJoin:null}),spec:{floor:'carpet'}}});
+ try{
+  let r=t.save('hall',bare());assert.ok(!r.draft);
+  r=t.save('top',{...top(),stairTo:'hall'},{otherLevel:'ground'});assert.ok(!r.draft,r.warning);
+  let j=t.job();assert.equal(j.rooms.top.drawing.stairTo,'hall');assert.equal(j.rooms.hall.drawing.stairTo,'top');assert.equal(j.rooms.hall.drawing.level,'ground');assert.equal(j.rooms.hall.drawing.stairDirection,'up');
+  let w=V.world(j,t.app.rules);assert.ok(w.warnings.some(x=>/Entrance hall: tap the wall where the stairs start/.test(x)),'the plan says what is missing');
+  r=t.save('hall',{...bare(),level:'ground',stairTo:'top',stairJoin:{wall:5,t:.61}});assert.ok(!r.draft,r.warning);
+  j=t.job();assert.equal(j.rooms.hall.drawing.stairTo,'top','tapping the start wall keeps the link');assert.equal(j.rooms.top.drawing.stairTo,'hall');
+  w=V.world(j,t.app.rules);assert.equal(w.flights.length,1);assert.deepEqual(w.warnings,[]);
+ }finally{t.done();}
+});
