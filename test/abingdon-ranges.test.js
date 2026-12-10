@@ -2,8 +2,9 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const rows=require('../lib/abingdon-ranges').list(),get=n=>rows.find(r=>r.rangeName===n);
 test('Abingdon source covers all 68 rows, with no invented prices or stock',()=>{
- assert.equal(rows.length,68);assert.equal(new Set(rows.map(r=>r.id)).size,68);
- assert.equal(rows.filter(r=>r.ready).length,61);
+ /* 68 supplier rows; five of them also carry David's stocked price (17 Nov 2026) as a hidden second entry */
+ const source=rows.filter(r=>!r.hiddenPricingVariant);assert.equal(source.length,68);assert.equal(rows.length,73);assert.equal(new Set(rows.map(r=>r.id)).size,73);
+ assert.equal(source.filter(r=>r.ready).length,61);
  for(const r of rows){assert.equal(r.stockQuantity,undefined);assert.equal(r.sheetDate,'2026-11-16');}
  for(const n of ['Euphoria','Majesty','Mosaic Felt']){assert.equal(get(n).cost,get(n).rollCost);assert.equal(get(n).sellingPrice,n==='Mosaic Felt'?13.59:17.19);assert.equal(get(n).ready,true);assert.equal(get(n).priceBasis,'roll');}
  for(const r of rows.filter(r=>r.category==='accessory'))assert.equal(r.sellingPrice,null);

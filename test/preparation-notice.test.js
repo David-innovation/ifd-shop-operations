@@ -11,7 +11,7 @@ test('preparation estimates use only relevant measured rooms; no double billing 
  assert.equal(L.preparationNotice({...job,type:'Collection'},q),'');assert.equal(L.preparationNotice({...job,brief:{choices:[{k:'hb',title:'Straight laminate',unit:'packs'}]}},q),'');
 });
 test('customer email, print/acceptance template and booking notes carry the visible cost disclosure, without sizes or duplicate notice',()=>{
- const text=L.quoteMessage(job,q,shop);assert.match(text,/Herringbone preparation and possible costs/);assert.equal(L.hasSize(text,job),false);
+ const text=L.quoteMessage(job,q,shop);assert.match(text,/Subfloor preparation\n[^\n]*not included in your current quote total/);assert.equal(L.hasSize(text,job),false);
  const html=email.html({job,q,L,body:text,url:'https://example.invalid/accept'});assert.match(html,/Preparing your floor — costs explained/);assert.equal((html.match(/We work to the highest standards/g)||[]).length,1);assert.ok(html.indexOf('Preparing your floor')<html.indexOf('ACCEPT MY QUOTE'));assert.doesNotMatch(html,/4\s*[x×]\s*5/);
  assert.ok(L.prepNotes(job,shop).some(x=>x.includes('£280.00')));
  for(const m of source.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))new vm.Script(m[1]);
