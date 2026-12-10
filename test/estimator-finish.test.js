@@ -17,7 +17,7 @@ test('a measure sent to the shop leaves the estimator\'s list but stays with the
 
 test('the finish button is pinned, saves unsaved requirements, and ends on a thank-you',()=>{
  const s=fs.readFileSync(path.join(__dirname,'../public/estimator-handover.js'),'utf8');
- assert.match(s,/position:sticky;bottom:0/);assert.match(s,/Finish & send to shop/);
+ assert.match(s,/position:fixed;left:50%/);assert.match(s,/bottom:calc\(92px/);assert.match(s,/Finish & send to shop/);
  assert.match(s,/j\.saveRequirements\)await j\.saveRequirements\(\)/);
  assert.match(s,/'Thank you'/);assert.match(s,/Job complete/);assert.match(s,/off your list now/);
  assert.match(fs.readFileSync(path.join(__dirname,'../public/estimator-details.js'),'utf8'),/j\.saveRequirements=async/);
