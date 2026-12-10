@@ -16,7 +16,7 @@ test('10m threshold sums matching carpet only, respects width, batch and legacy 
 test('continuous roll view keeps every piece and pile placement, without changing approved data',()=>{
  const p=require('../lib/cutting-engine').forJob(require('../lib/practice-cutting').buildHouse({id:'test'},Date.now));
  const before=JSON.stringify(p),rolls=require('../lib/continuous-roll-view').rolls(p);
- assert.equal(rolls.length,2);assert.equal(rolls.find(r=>r.w===400).l,2100);assert.equal(rolls.find(r=>r.w===500).l,1080);
+ assert.equal(rolls.length,2);assert.equal(rolls.find(r=>r.w===400).l,1460);assert.equal(rolls.find(r=>r.w===500).l,1620);
  assert.equal(rolls.reduce((n,r)=>n+r.pieces.length,0),42);assert.equal(JSON.stringify(p),before);
- assert.equal(rolls.reduce((n,r)=>n+r.w*r.l/10000,0),138);
+ assert.equal(Math.round(rolls.reduce((n,r)=>n+r.w*r.l/10000,0)*100)/100,139.4);
 });

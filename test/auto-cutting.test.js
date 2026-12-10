@@ -10,8 +10,10 @@ test('a measured two-floor house gets its carpet plan by itself: turned rooms, s
  const j={...house(),id:'house'},r=auto.refresh(j);
  assert.ok(r&&r.patch.cuttingApproval,'a plan is made');
  const job={...j,...r.patch},a=job.cuttingApproval;
- assert.equal(a.auto,true);assert.equal(a.area,50.8);assert.equal(a.baselineArea,65.2);
- assert.deepEqual([...a.plan.turned].sort(),['Bedroom 1','Bedroom 3','Landing and stairs landing']);
+ assert.equal(a.auto,true);assert.equal(a.area,52);assert.equal(a.baselineArea,65.2);
+ assert.deepEqual([...a.plan.turned].sort(),['Bedroom 1','Landing and stairs landing']);
+ assert.ok(a.plan.bins.every(b=>b.w===400&&b.usable===396),'a 4 m roll is planned as 3.96 m so the maker\'s tolerance never eats the allowance');
+ assert.ok(a.plan.bins.every(b=>b.pieces.every(p=>p.x+p.w<=396)));
  const pieces=a.plan.bins.flatMap(b=>b.pieces);
  assert.equal(pieces.filter(p=>/stair \d+$/.test(p.name)).length,13);
  assert.ok(pieces.filter(p=>/stair \d+$/.test(p.name)).every(p=>!p.turned&&p.pile==='down'),'stairs never turn');
@@ -19,8 +21,10 @@ test('a measured two-floor house gets its carpet plan by itself: turned rooms, s
  assert.equal(L.cuttingApproved(job),true);
  assert.equal(auto.refresh(job),null,'nothing to do until the measure changes');
  const cat=L.catalogue(job,{},goods,{underlay:'10'});
- assert.equal(cat.carpet.amount,1167.89,'the quote is priced on the plan, 50.8 m² × £22.99');
- assert.match(r.text,/14\.40m² less than cutting room by room/);
+ assert.equal(cat.carpet.amount,1195.48,'the quote is priced on the plan, 52 m² × £22.99');
+ assert.match(r.text,/13\.20m² less than cutting room by room/);
+ const both=house();both.brief.choices.find(c=>c.k==='cpt').widths=[4,5];const w5=auto.refresh({...both,id:'h5'}).patch.cuttingApproval;
+ assert.equal(w5.area,48,'when the carpet also comes 5 m wide and that is cheaper, the plan uses it');assert.ok(w5.plan.bins.every(b=>b.w===500));
 });
 
 test('patterned carpet, a hand-made plan, a set pile direction and an already priced job are left alone',()=>{
@@ -40,8 +44,8 @@ test('a measure change replaces the automatic plan; the background loop writes i
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ifd-autocut-')),app=create({env:{DATA_DIR:dir,SESSION_PEPPER:'test'},log:()=>{},pollMs:3600000});
  try{const d=docPath('jobs/house');app.store.setDoc(d,house());
   app.commands.planCuts('house');let j=app.store.getDoc(d.path).data;
-  assert.equal(j.cuttingApproval.area,50.8);assert.equal(j.cuttingSpec.auto,true);assert.equal(app.rules.cuttingApproved(j),true);
-  assert.match(Object.values(j.log).at(-1).text,/Cutting plan made automatically: 50\.80m²/);
+  assert.equal(j.cuttingApproval.area,52);assert.equal(j.cuttingSpec.auto,true);assert.equal(app.rules.cuttingApproved(j),true);
+  assert.match(Object.values(j.log).at(-1).text,/Cutting plan made automatically: 52\.00m²/);
   const bed=Object.keys(j.rooms).find(k=>j.rooms[k].name==='Bedroom 3');
   app.store.updateDoc(d,{rooms:{[bed]:{len:3.2,drawing:{lengths:[2.2,3.2,2.2,3.2]}}}});
   j=app.store.getDoc(d.path).data;assert.equal(app.rules.cuttingApproved(j),false,'the old plan no longer matches');
@@ -69,7 +73,7 @@ test('gripper, door bars and underlay come out exact from the room drawings',()=
 test('the warehouse print starts with the pick sheet and the fitter sees the same exact amounts, never prices',()=>{
  const j={...house(),id:'house'},r=auto.refresh(j),job={...j,...r.patch};
  const html=require('../lib/cutting-print').render(job,{giveOut:L.giveOut(job,null)});
- assert.match(html,/PICK SHEET/);assert.match(html,/Planned automatically by Floor Pilot/);assert.match(html,/45 lengths of 1\.52 m/);assert.match(html,/Landing and stairs stairs 1–6/);
+ assert.match(html,/Pick sheet/);assert.match(html,/Planned automatically by Floor Pilot/);assert.match(html,/45 lengths of 1\.52 m/);assert.match(html,/Landing and stairs stairs \d+–\d+/);
  const f=require('../lib/fitter-details').details(job,L);
  assert.ok(f.giveOut.some(x=>x.what==='Gripper'&&x.give==='45 lengths of 1.52 m'));
  assert.doesNotMatch(JSON.stringify(f.giveOut),/£/);
