@@ -151,6 +151,19 @@
     ]
   },
   {
+    "title": "Low stock and discontinued products",
+    "tags": "low stock reorder run low pallet roll last 5m 10 boxes discontinued discontinue clearance supplier automatic order",
+    "steps": [
+      "Floor Pilot checks Shopify’s stock every hour. Boxed flooring with 10 boxes or fewer left gets one full pallet reordered. A carpet or vinyl roll gets one new roll reordered when the last 5 m of that product and width is left.",
+      "Clearance is never reordered. Accessories such as underlay are flagged at 10 or fewer but not ordered for you: add those to a supplier order by hand.",
+      "The start screen shows a Low stock row while anything is low. Press it for the Low stock page, which is also on the Deliveries page.",
+      "The reorder goes on that supplier’s order, ready to send. Open the order in Deliveries, press Order now, check the supplier’s product names and send. Nothing is sent to a supplier on its own.",
+      "If a low product has no supplier saved, type the supplier on the Low stock page and press Save and order. That supplier is then also used when the product is ordered in for a customer.",
+      "Press Discontinued on any product that will not be bought again, or search for it under Discontinue a product. It is never reordered and its unsent reorder is taken off the order. Bring back undoes it.",
+      "When the pallet or roll arrives, the warehouse books the real quantity in on Receive a delivery as shop stock. The reorder then ticks itself off. Never enter 1 for a pallet."
+    ]
+  },
+  {
     "title": "Time slots, delays and reminders",
     "tags": "sms text 12 noon day before 8 10 11 1 delay reminder reschedule",
     "steps": [

@@ -65,6 +65,14 @@ function make(){
     const base = {shop:{myshopifyDomain:DOMAIN}};
     /* who supplies a product, as the shop's Shopify records it: nobody, unless a check says otherwise in state.suppliers */
     if (op === 'AutoOrderSuppliers') return Object.assign(base, {nodes:(vars.ids || []).map(id => ({id:id, product:{supplier:(state.suppliers || {})[id] ? {value:state.suppliers[id]} : null, actualName:(state.orderNames || {})[id] ? {value:state.orderNames[id]} : null, supplierFloor:null}}))});
+    /* the hourly low-stock check: every product with stock, and single variants it has seen before that are no longer listed */
+    if (op === 'LowStockScan' || op === 'LowStockVariants'){
+      const meta = id => ({tags:[], status:'ACTIVE', clearanceRef:null, supplier:(state.suppliers || {})[id] ? {value:state.suppliers[id]} : null, actualName:(state.orderNames || {})[id] ? {value:state.orderNames[id]} : null});
+      const lite = x => ({id:x.id, title:x.title, inventoryQuantity:x.inventoryQuantity, rollWidth:x.rollWidth || null});
+      const list = [variant(), laminate2(), wood()].map(x => Object.assign({}, x.product, meta(x.id), {variants:[lite(x)]})).concat([Object.assign({}, carpet(), meta(rolls()[0].id), {variants:rolls().map(lite)})]).concat(underlays().map(u => Object.assign({}, u, meta(u.variants.nodes[0].id), {variants:u.variants.nodes.map(lite)})));
+      if (op === 'LowStockScan') return Object.assign(base, {products:{pageInfo:{hasNextPage:false, endCursor:null}, nodes:list.filter(x => x.variants.reduce((t, y) => t + y.inventoryQuantity, 0) > 0).map(x => Object.assign({}, x, {variants:{nodes:x.variants}}))}});
+      return Object.assign(base, {nodes:(vars.ids || []).map(id => { const x = list.find(y => y.variants.some(z => z.id === id)); return x ? Object.assign({}, x.variants.find(z => z.id === id), {product:Object.assign({}, x, {variants:undefined})}) : null; })});
+    }
     if (op === 'OpsShop') return {shop:{name:'Innovation Flooring Direct', myshopifyDomain:DOMAIN}, locations:{nodes:[{id:'gid://shopify/Location/1', name:'South Elgin Place', isActive:true}]}};
     if (op === 'OpsInbox') return Object.assign(base, {orders:{nodes:[order]}});
     /* the walk-in floor picker: a few floors of each kind, and the underlays that share their search words */

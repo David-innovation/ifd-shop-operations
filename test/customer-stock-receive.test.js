@@ -9,6 +9,7 @@ function setup(){
  const shop={graphql:async(q,v)=>{
   if(q.includes('query OpsVariants'))return {data:{nodes:v.ids.map(id=>({id,inventoryItem:{id:'item1',tracked:true,inventoryLevels:{nodes:[{location:{id:'loc',name:'Warehouse 4'},quantities:Object.entries(stock).map(([name,quantity])=>({name,quantity}))}]}}}))}};
   if(q.includes('query GoodsInVariant'))return {data:{productVariant:{id:v.id,title:'Default Title',sku:'KO-8',product:{id:'p1',title:'Kensington Oak 8mm Laminate',productType:'Laminate',coverage:{value:'2'}},rollWidth:{value:''},rollNumber:{value:''},inventoryItem:{id:'item1',tracked:true,inventoryLevels:{nodes:[{location:{id:'loc',name:'Warehouse 4'},quantities:[{name:'available',quantity:stock.available},{name:'on_hand',quantity:stock.on_hand}]}]}}}}};
+  if(q.includes('mutation GoodsInReceive')){const c=v.input.changes[0];stock.available+=c.delta;stock.on_hand+=c.delta;writes.push({name:'goods-in',...c});return {data:{inventoryAdjustQuantities:{inventoryAdjustmentGroup:{id:'gi'+writes.length},userErrors:[]}}};}
   if(q.includes('mutation OpsAdjust')){const c=v.input.changes[0];if(mode==='lost')throw Error('socket hang up');if(mode==='refuse')return {data:{inventoryAdjustQuantities:{inventoryAdjustmentGroup:null,userErrors:[{code:'INVALID',message:'Location is not active.'}]}}};
    if(stale>0){stale--;stock[v.input.name]+=1;}                                   /* somebody else moved the figure first */
    if(c.changeFromQuantity!==stock[v.input.name])return {data:{inventoryAdjustQuantities:{inventoryAdjustmentGroup:null,userErrors:[{code:'CHANGE_FROM_QUANTITY_STALE',message:'stale'}]}}};
@@ -71,4 +72,14 @@ test('Shopify refuses or does not answer: kept for the shop to finish, the job i
  assert.equal(x.api.expected(warehouse).some(q=>q.jobRef==='M-J1'),false,'it is not offered again: the shop finishes it from the delivery');
  x.set('lost');const lost=await x.api.receiveForJob(warehouse,{deliveryId:'p2',line:'a1',quantity:3.1,bay:'W4-01',key:'carpet_receipt_9'});assert.equal(lost.state,'office');
  rec=Object.values(x.order('p2').lines.a1.recs)[0];assert.equal(rec.shop,'pending');assert.equal(typeof rec.from,'number');assert.equal(x.job('j2').lines.l1.state,'ordered');assert.equal(L.deliveryTrouble(x.order('p2')),1);
+}finally{x.close();}});
+test('a low-stock reorder arrives: the warehouse books the real packs in as shop stock and the reorder ticks itself off',async()=>{const x=setup();try{
+ const V1='gid://shopify/ProductVariant/1',reorder=(id,extra)=>x.st.setDoc(store.docPath('deliveries/'+id),{v:1,auto:true,supplier:'Kellars',orderRef:'IFD-PO-'+id.toUpperCase(),ref:'',expected:'',status:'open',lines:{a1:{n:1,variantId:'',title:'Kensington Oak 8mm Laminate',sub:'Low stock: 8 boxes left',unit:'pallets',qty:1,jobId:'',kind:'available',reorderKey:'1',reorderFor:V1,reorderProduct:'p1',reorderWidth:0}},...extra});
+ reorder('sent',{placedAt:'2026-12-11T09:00:00Z',supplierSend:{state:'sent'}});reorder('unsent',{});
+ const base={variantId:V1,quantity:48,supplier:'Kellars',line:'1',locationId:'loc',bay:'W4-01'};
+ const r=await x.api.receive(warehouse,{...base,key:'pallet_receipt_1',reference:'ifd-po-sent'});assert.equal(r.state,'received','our own order number on their delivery note is fine for shop stock');assert.equal(x.stock.available,58,'the 48 packs go into Shopify, not "1"');
+ const line=L.dLines(x.order('sent'))[0],rec=L.dRecs(line)[0];assert.equal(L.dOutstanding(line),0);assert.equal(L.deliveryState(x.order('sent')),'received');assert.deepEqual([rec.qty,rec.bay,rec.shop,rec.applied,rec.note],[1,'W4-01','skip',true,'Booked in at the warehouse: 48 packs']);
+ assert.equal(L.dRecs(L.dLines(x.order('unsent'))[0]).length,0,'an order nobody sent is left for the low-stock check to withdraw');
+ await x.api.receive(warehouse,{...base,key:'pallet_receipt_2',reference:'DN-2',line:'1'});assert.equal(L.dRecs(L.dLines(x.order('sent'))[0]).length,1,'a later delivery does not tick it twice');
+ await assert.rejects(x.api.receive(warehouse,{...base,key:'pallet_receipt_3',reference:'po-771',line:'9'}),e=>e.status===409,'a customer’s order still goes through the customers’ list');
 }finally{x.close();}});
