@@ -102,7 +102,7 @@ test('carpet extras are limited to underlay gripper and door bars while fitting 
  const x=harness();x.box.catalogueQuote({title:'Carpet',productType:'Carpet roll',ppm:{value:JSON.stringify({amount:22})}},{id:'carpet',rollWidth:{value:'4'},price:8.8});
  const labels=x.nodes().filter(n=>n.tag==='input'&&n.type==='checkbox').map(n=>n.p['aria-label']).filter(Boolean);
  /* skirting remove-and-refit is offered on any fitted room, carpet included (David's skirting practice uses a carpet bedroom) */
- assert.deepEqual(labels,['Underlay required room 1','Gripper required room 1','Door bars required room 1','Remove and refit existing skirting — £5 per metre room 1']);
+ assert.deepEqual(labels,['Underlay required room 1','Gripper required room 1','Concrete floor (Gripfill visit before fitting) room 1','Door bars required room 1','Remove and refit existing skirting — £5 per metre room 1']);
  assert.ok(!x.nodes().some(n=>n.p['aria-label']==='Flooring to flooring room 1'));
  x.input('Length value for room 1','3');x.input('Width value for room 1','3');assert.match(x.text(),/Fitting: £120.00/);x.button('Collection').onclick();assert.doesNotMatch(x.text(),/Fitting: £120.00/);
 });

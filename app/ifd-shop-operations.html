@@ -583,7 +583,7 @@ window.IFDLogic = (function(){
   var SOURCES = {customer:'Customer', shop:'Shop', estimator:'Estimator', fitter:'Fitter'};
   var ROOM_STATUS = {unverified:'Unverified', check:'Check required', verified:'Verified'};
   var ROOM_TONE = {unverified:'warn', check:'bad', verified:'ok'};
-  var PRE_KINDS = {measure:'Measure / size check', subfloor:'Subfloor inspection', both:'Measure and subfloor inspection'};
+  var PRE_KINDS = {measure:'Measure / size check', subfloor:'Subfloor inspection', both:'Measure and subfloor inspection', template:'Runner template visit', gripfill:'Gripfill visit'};
   var OUTCOMES = {ok:'Suitable', not_checked:'Could not check', suitable:'Suitable', prep:'Preparation required', further:'Further assessment required'};
   var OUTCOME_TONE = {ok:'ok', not_checked:'bad', suitable:'ok', prep:'warn', further:'bad'};
   var SPARE = 0.10; /* the guide allowance for cuts and waste. It is only ever shown, never saved into a room. */
@@ -676,7 +676,7 @@ window.IFDLogic = (function(){
     return preOf(job).filter(function(v){ return v.status === 'done' && isInspection(v); }).sort(function(a, b){ return String(b.doneAt).localeCompare(String(a.doneAt)); })[0] || null;
   }
   function preArrivalState(v, today){
-    if (!v || v.status !== 'booked' || !validISO(v.date)) return 'na';
+    if (!v || v.status !== 'booked' || !validISO(v.date) || isStaged(v)) return 'na';
     var d = daysBetween(today, v.date);
     if (d < 0) return 'na';
     if (v.arrival && v.arrival.slot && v.arrival.forDate === v.date) return 'ok';
@@ -700,6 +700,52 @@ window.IFDLogic = (function(){
     if(j.diary&&validISO(j.date)&&j.fitterWork&&j.fitterWork.purpose==='preparation')return {required:true,state:'prep_booked',blocked:false,reason:'A floor-preparation visit is already booked with the fitting team.'};
     return {required:true,state:booked?'booked':done?'action_needed':'unbooked',blocked:true,visit:booked||done||null,reason:!who?'Herringbone: assign the fitter to arrange the mandatory inspection.':booked?'Herringbone inspection booked with '+who+' for '+fmtDay(booked.date)+'. Findings required before fitting.':done?'Herringbone: preparation or further inspection is still required.':'Herringbone: '+who+' must call the customer and book a subfloor inspection before fitting.'};
   }
+  /* ---------- visits that have to happen before the fitting ----------
+     A stair runner is fitted over two visits: the fitter templates the stairs, the runner is stitched, and the
+     final fit follows at least STAGED.gapDays later. On a concrete floor the gripper is glued down with Gripfill
+     on a visit at least STAGED.gripfillDays before the fitting; on a runner job that is done at the template visit. */
+  var STAGED = {gapDays:4, gripfillDays:1}, STAGED_KINDS = {template:1, gripfill:1};
+  function isStaged(v){ return !!v && STAGED_KINDS[v.kind] === 1; }
+  function isRunnerRoom(r){ return !!r && !r.gone && (!!(r.walkinStairs && r.walkinStairs.coverage === 'runner') || !!(r.spec && r.spec.runner === true)); }
+  function runnerRooms(job){ return roomsOf(job).filter(function(r){ return isRunnerRoom(r) && (specOf(r) || {}).fitting !== false; }); }
+  function concreteRooms(job){
+    return roomsOf(job).filter(function(r){ var s = specOf(r) || {}; return r.concrete === true && s.floor !== 'flooring' && s.fitting !== false && !/sheet vinyl/i.test((choiceOf(job, r) || {}).type || ''); });
+  }
+  function stagedNeeds(job){
+    var fitting = !!job && job.type === 'Fitting', runner = fitting && runnerRooms(job).length > 0, conc = fitting ? concreteRooms(job) : [];
+    return {template:runner, gripfill:!runner && conc.length > 0, gripfillAtTemplate:runner && conc.length > 0, areas:conc.map(function(r){ return r.name || 'Room'; })};
+  }
+  function stagedVisit(job, kind){
+    var vs = preOf(job).filter(function(v){ return v.kind === kind; });
+    return vs.filter(function(v){ return v.status === 'booked'; })[0] || vs.filter(function(v){ return v.status === 'done'; }).sort(function(a, b){ return String(b.doneAt).localeCompare(String(a.doneAt)); })[0] || null;
+  }
+  function stitched(job){ return !!(job && job.stitching && job.stitching.doneAt); }
+  /* the dates only: used to refuse a day that breaks the gap, whoever tries to set it */
+  function stagedDateProblems(job){
+    var out = []; if (!job || job.status !== 'open' || !validISO(job.date)) return out;
+    var need = stagedNeeds(job), t = need.template ? stagedVisit(job, 'template') : null, g = need.gripfill ? stagedVisit(job, 'gripfill') : null;
+    if (t && validISO(t.date) && daysBetween(t.date, job.date) < STAGED.gapDays) out.push('Stair runner: the final fit has to be at least ' + STAGED.gapDays + ' days after the template visit on ' + fmtDay(t.date) + ', to leave time for the stitching. The earliest final fit is ' + fmtDay(addDays(t.date, STAGED.gapDays)) + '.');
+    if (g && g.status === 'booked' && validISO(g.date) && daysBetween(g.date, job.date) < STAGED.gripfillDays) out.push('Concrete floor: the Gripfill visit has to be at least a day before the fitting on ' + fmtDay(job.date) + ', so the gripper has set.');
+    return out;
+  }
+  function stagedProblems(job){
+    var out = []; if (!job || job.status !== 'open') return out;
+    var need = stagedNeeds(job);
+    if (need.template){
+      var t = stagedVisit(job, 'template');
+      if (!t) out.push('Stair runner: no template visit is booked. It has to happen at least ' + STAGED.gapDays + ' days before the final fit.');
+      else if (!validISO(t.date)) out.push('Stair runner: the template visit has no day yet.');
+      else if (t.status !== 'done') out.push('Stair runner: template visit booked for ' + fmtDay(t.date) + (t.who ? ' with ' + t.who : '') + '. Not marked done yet.');
+      else if (!stitched(job)) out.push('Stair runner: the stitching is not marked done yet.');
+    }
+    if (need.gripfill){
+      var g = stagedVisit(job, 'gripfill');
+      if (!g) out.push('Concrete floor in ' + need.areas.join(', ') + ': no Gripfill visit is booked. The gripper has to be glued down before the fitting.');
+      else if (!validISO(g.date)) out.push('Concrete floor: the Gripfill visit has no day yet.');
+    }
+    stagedDateProblems(job).forEach(function(x){ out.push(x); });
+    return out;
+  }
   function checksOutstanding(job){
     var out = [];
     if (!job || job.status !== 'open') return out;
@@ -711,14 +757,15 @@ window.IFDLogic = (function(){
       var open = rooms.filter(function(r){ return r.status !== 'verified'; });
       if (!rooms.length) out.push('No room sizes are recorded.');
       else if (open.length) out.push((open.length === 1 ? 'Size not verified: ' : 'Sizes not verified: ') + open.map(function(r){ return r.name || 'Room'; }).join(', ') + '.');
-      if (sc === 'estimator' && (!rooms.length || open.length) && !booked.some(isMeasure)) out.push('No measure visit is booked.');
+      if (sc === 'estimator' && (!rooms.length || open.filter(function(r){ return !(stagedNeeds(job).template && isRunnerRoom(r)); }).length) && !booked.some(isMeasure)) out.push('No measure visit is booked.');
       if (sc === 'fitter' && !latestInspection(job) && !booked.some(isInspection)) out.push('No subfloor inspection is booked.');
     }
-    booked.forEach(function(v){ out.push(PRE_KINDS[v.kind] + (validISO(v.date) ? ' booked for ' + fmtDay(v.date) + (v.who ? ' with ' + v.who : '') : ' still to be arranged' + (v.who ? ' by ' + v.who : '')) + '. Findings not in yet.'); });
+    booked.filter(function(v){ return !isStaged(v); }).forEach(function(v){ out.push(PRE_KINDS[v.kind] + (validISO(v.date) ? ' booked for ' + fmtDay(v.date) + (v.who ? ' with ' + v.who : '') : ' still to be arranged' + (v.who ? ' by ' + v.who : '')) + '. Findings not in yet.'); });
     /* a visit having happened is not a pass: only a recorded outcome of suitable, or preparation the shop has reviewed, clears it */
     var insp = latestInspection(job), oc = insp && insp.sub ? insp.sub.outcome : '';
     if (insp && (oc === 'further' || oc === 'not_checked')) out.push('The subfloor needs further assessment.');
     else if (insp && !OUTCOMES[oc]) out.push('The subfloor inspection has no outcome recorded.');
+    stagedProblems(job).forEach(function(t){ out.push(t); });
     if (job.review && job.review.on) out.push('The shop has to review a change before this goes ahead.');
     shortages(job).forEach(function(t){ out.push(t); });
     goodsMissing(job).forEach(function(t){ out.push(t); });
@@ -1169,7 +1216,7 @@ window.IFDLogic = (function(){
     var bars = Object.keys(BAR_KINDS).filter(function(k){ return p.bars[k]; }).map(function(k){ return p.bars[k] + ' ' + BAR_KINDS[k].toLowerCase(); });
     if (bars.length) out.push({key:'bars', label:'Door bars', note:bars.join(', ')});
     var floor = round2(rooms.reduce(function(t, r){ return t + roomArea(r); }, 0)), steps = p.stairs.length ? roomsOf(job).reduce(function(t, r){ var st = hslPart(hslOf(r), 'stairs'); return t + (st ? Math.floor(num(st.n)) + Math.floor(num(st.winders)) : 0); }, 0) : 0;
-    if(rooms.some(r=>specOf(r)?.fitting!==false))out.push({key:'fitting', label:'Fitting', note:rooms.length + (rooms.length === 1 ? ' room, ' : ' rooms, ') + fmtM(floor) + ' m² of floor' + (steps ? ', ' + steps + ' stairs' : '')});
+    if(rooms.some(r=>specOf(r)?.fitting!==false&&!isRunnerRoom(r)))out.push({key:'fitting', label:'Fitting', note:rooms.length + (rooms.length === 1 ? ' room, ' : ' rooms, ') + fmtM(floor) + ' m² of floor' + (steps ? ', ' + steps + ' stairs' : '')});
     var wood = woodRooms(job, goods), lvt=woodRooms(job,goods,true);
     if (wood.area || lvt.area){
       out.push({key:'glue', label:'Full-spread glue', must:true, note:fmtM(wood.area+lvt.area) + ' m² of bonded flooring. Full-spread adhesive is included automatically.'});
@@ -1179,6 +1226,8 @@ window.IFDLogic = (function(){
     if (p.furniture.length) out.push({key:'furniture', label:'Moving furniture', note:p.furniture.join(', ')});
     if(p.skirting.length)out.push({key:'skirting',label:'Skirting removal and refitting',must:true,note:p.skirting.join(', ')+' — '+fmtM(p.skirtingMetres)+' metres; £5 per metre. '+"Our fitters take care when removing and refitting existing skirting, but marks and disturbed paintwork are unavoidable. Please allow for decorating touch-ups afterwards. Filling nail holes, painting and decorating are not included and remain the customer’s responsibility. This does not affect your statutory rights."});
     ['taping','whipping'].forEach(function(f){if(roomsOf(job).some(function(r){return r.walkinStairs&&r.walkinStairs.coverage==='runner'&&(r.walkinStairs.finish||'taping')===f;}))out.push({key:f==='taping'?'runnerTape':'runnerWhip',label:'Runner '+f,must:true,note:'Both side edges included. Check any additional finished ends or turning shapes.'});});
+    if(runnerRooms(job).length){out.push({key:'runnerTemplate',label:'Runner fitting, visit 1: template',must:true,note:'The fitter templates the stairs. The runner is then stitched before it is fitted.'});out.push({key:'runnerFit',label:'Runner fitting, visit 2: final fit',must:true,note:'At least '+STAGED.gapDays+' days after the template visit, once the runner is stitched.'});}
+    var concRows=concreteRooms(job);if(concRows.length)out.push({key:'gripfill',label:'Gripfill visit before fitting',must:true,note:concRows.length+(concRows.length===1?' area':' areas')+' on concrete: '+concRows.map(function(r){return r.name||'Room';}).join(', ')+'. The gripper is glued down ahead of the fitting so it has set.'});
     var fees=jobFees(job,{},goods);if(fees.arrangement)out.push({key:'arrangement',label:'Fitting care package',must:true,note:fees.arrangement.text});if(fees.delivery)out.push({key:'delivery',label:'Delivery',must:true,note:fees.delivery.text});if(fees.travel)out.push({key:'travel',label:'Distance travel — time, fuel and travel',must:true,note:fees.travel.text});if(fees.fitterTravel)out.push({key:'fitterTravel',label:'Additional fitting travel',must:true,note:fees.fitterTravel.text});
     return out;
   }
@@ -1187,10 +1236,10 @@ window.IFDLogic = (function(){
      from the shop's own price list, which the owner keeps in Setup. From those and the measure the pricing screen works
      out a figure for each line. Staff click to use it, change it, or type their own: nothing is priced without a person
      choosing to. A discount comes off the shop's part only, never off fitting money that goes to the fitter. */
-  var PRICE_DEFAULTS = {fitVinyl:5,fitVinylMin:120,arrangeSoft:1,arrangeClick:1.5,arrangeBonded:2,delivery:25,prepScreed:14, prepPlywood:14, runnerTape:20, runnerWhip:12, fitCarpet:5, fitCarpetMin:120, fitHslMin:150, underlay10:5.99, underlay12:7.99, gripper:1, gripperLen:1.52, underlayRollW:1.37, doorBar:9.99, uplift:1.5, disposal:2.5, furniture:30,
+  var PRICE_DEFAULTS = {fitVinyl:5,fitVinylMin:120,arrangeSoft:1,arrangeClick:1.5,arrangeBonded:2,delivery:25,prepScreed:14, prepPlywood:14, runnerTape:20, runnerWhip:12, runnerVisit:100, gripfill:30, fitCarpet:5, fitCarpetMin:120, fitHslMin:150, underlay10:5.99, underlay12:7.99, gripper:1, gripperLen:1.52, underlayRollW:1.37, doorBar:9.99, uplift:1.5, disposal:2.5, furniture:30,
     fitGlueStraight:18, fitGluePattern:25, fitGlueTile:20, fitGlueBasket:35, fitGlueBorder:30, fitGlueMin:200, lvtGlue:5, lvtPrep:14, lvtPrepMin:150, fitEngHerringbone:30, fitEngStraight:22, glue:11, fitLaminate:10, fitLvt:10, fitLaminatePattern:22, fitLvtPattern:22, fitStraightMin:120, fitPatternMin:200, prep:14, beading:5, beadingLen:2.4, waste:10, handlingFee:20, discounts:'5, 10, 15, 20'};
   var PRICE_PLAIN = {gripperLen:1, beadingLen:1, underlayRollW:1, waste:1, handlingFee:1};     /* lengths and a percentage, not money */
-  var PRICE_FIELDS = [['fitVinyl','Sheet vinyl fitting paid to the fitter, per m² (shop adds its £1 aftercare)'],['fitVinylMin','Sheet vinyl fitting minimum'],['prepScreed','Screed preparation, per m²'],['prepPlywood','Plywood preparation, per m²'],['runnerTape','Runner taping, per metre of edge (both sides)'],['runnerWhip','Runner whipping, per metre of edge (both sides)'],['fitGlueStraight','Glue-down LVT straight fitting, per m²'],['fitGluePattern','Glue-down LVT herringbone / chevron fitting, per m²'],['fitGlueTile','Glue-down LVT tile fitting, per m²'],['fitGlueBasket','Glue-down LVT basket weave fitting, per m²'],['fitGlueBorder','Glue-down LVT bordered fitting, per m²'],['fitGlueMin','Glue-down LVT fitting minimum per job'],['lvtGlue','Glue-down LVT adhesive, per m²'],['lvtPrep','Glue-down LVT preparation, per m²'],['lvtPrepMin','Glue-down LVT preparation minimum per job'],['fitCarpet', 'Carpet fitting, per m² of floor'], ['fitCarpetMin', 'Carpet fitting, least charge'], ['fitHslMin', 'Carpet fitting, least charge with a hall, stairs and landing'],
+  var PRICE_FIELDS = [['fitVinyl','Sheet vinyl fitting paid to the fitter, per m² (shop adds its £1 aftercare)'],['fitVinylMin','Sheet vinyl fitting minimum'],['prepScreed','Screed preparation, per m²'],['prepPlywood','Plywood preparation, per m²'],['runnerTape','Runner taping, per metre of edge (both sides)'],['runnerWhip','Runner whipping, per metre of edge (both sides)'],['runnerVisit','Stair runner fitting, per visit (template visit, then final fit)'],['gripfill','Gripfill visit on a concrete floor, per area'],['fitGlueStraight','Glue-down LVT straight fitting, per m²'],['fitGluePattern','Glue-down LVT herringbone / chevron fitting, per m²'],['fitGlueTile','Glue-down LVT tile fitting, per m²'],['fitGlueBasket','Glue-down LVT basket weave fitting, per m²'],['fitGlueBorder','Glue-down LVT bordered fitting, per m²'],['fitGlueMin','Glue-down LVT fitting minimum per job'],['lvtGlue','Glue-down LVT adhesive, per m²'],['lvtPrep','Glue-down LVT preparation, per m²'],['lvtPrepMin','Glue-down LVT preparation minimum per job'],['fitCarpet', 'Carpet fitting, per m² of floor'], ['fitCarpetMin', 'Carpet fitting, least charge'], ['fitHslMin', 'Carpet fitting, least charge with a hall, stairs and landing'],
     ['underlay10', 'Super Soft 10mm underlay, per m²'], ['underlay12', 'Superior 12mm underlay, per m² (10mm + £2)'], ['gripper', 'Gripper, per length'], ['gripperLen', 'Length of a gripper strip, in metres'], ['underlayRollW', 'Width of a carpet underlay roll, in metres'], ['doorBar', 'Door bar, each'],
     ['uplift', 'Uplift old flooring, per m²'], ['disposal', 'Disposal of old flooring, per m²'], ['furniture', 'Moving furniture, per room'],
     ['fitEngHerringbone', 'Engineered wood fitting, herringbone, per m²'], ['fitEngStraight', 'Engineered wood fitting, straight plank, per m²'], ['glue', 'Engineered wood full-spread glue, per m²'],
@@ -1286,9 +1335,10 @@ window.IFDLogic = (function(){
     if(bars){var items=barItems(job,saved);out.bars={amount:round2(items.reduce(function(n,b){return n+b.qty*b.unitPrice;},0)),barItems:items,text:items.map(function(b){return b.qty+' × '+b.label+' × '+money(b.unitPrice);}).join('; ')};}
     ['taping','whipping'].forEach(function(f){var subset=Object.assign({},job,{rooms:{}});rooms.forEach(function(r){if(r.walkinStairs&&r.walkinStairs.coverage==='runner'&&(r.walkinStairs.finish||'taping')===f)subset.rooms[r.k]=r;});if(!Object.keys(subset.rooms).length)return;var tm=window.IFDStairs.tapeLength(subset),key=f==='taping'?'runnerTape':'runnerWhip',rate=list[key];out[key]={amount:round2(tm*rate),needQty:tm,needUnit:'metres',text:tm+' metres of edge (both sides) × '+money(rate)+' = '+money(round2(tm*rate))+'. Review additional ends / turning shapes.'};});
     // ---- fitting: on the floor as measured. Carpet has a least charge; engineered wood goes by how it is laid
-    var tb = [], ta = 0, tneed = [], vinylArea=0, carpetArea = 0, hsl = false, fit = {}, floorFit = 0, floorMinimum = 0;
+    var tb = [], ta = 0, tneed = [], vinylArea=0, carpetArea = 0, hsl = false, fit = {}, floorFit = 0, floorMinimum = 0, runnerFit = false;
     rooms.forEach(function(r){
       var sp = specOf(r), a = roomArea(r);if(sp.fitting===false)return;
+      if (isRunnerRoom(r)){ runnerFit = true; return; }
       if (sp.floor === 'carpet' && /sheet vinyl/i.test(choiceOf(job,r)?.type||'')){vinylArea=round2(vinylArea+a);return;}
       if (sp.floor === 'carpet'){ carpetArea = round2(carpetArea + a); if (hslOf(r)) hsl = true; return; }
       var ch = choiceOf(job, r), kind = floorKind(ch ? ch.title : '', ch ? ((ch.type||'')+' '+((g[ch.k] || {}).type||'')) : ''), id = kind.glueDown ? 'gluedown-' + kind.gluePattern + (o.lvtBorder || sp.border ? '-border' : '') : kind.wood ? 'wood-' + kind.pattern : kind.lvt ? 'lvt-' + kind.pattern : kind.laminate ? 'laminate-' + kind.pattern : 'other';
@@ -1306,6 +1356,8 @@ window.IFDLogic = (function(){
     Object.keys(fit).filter(function(k){return k.indexOf('gluedown-')===0;}).forEach(function(k){var pattern=k.split('-')[1],border=/-border$/.test(k),rates={straight:list.fitGlueStraight,herringbone:list.fitGluePattern,chevron:list.fitGluePattern,tile:list.fitGlueTile,basket:list.fitGlueBasket},rate=rates[pattern];if(border)rate=Math.max(rate,list.fitGlueBorder);if(!(rate>0)){tneed.push('glue-down LVT '+pattern);return;}floorFit+=fit[k]*rate;floorMinimum=Math.max(floorMinimum,list.fitGlueMin);tb.push('Glue-down LVT '+pattern+(border?' with border':'')+' fitting, '+sqm(fit[k])+' × '+per(rate)+' = '+money(fit[k]*rate));});
     if (floorFit > 0) { ta += Math.max(floorFit, floorMinimum); if (floorFit < floorMinimum) tb.push('Flooring fitting minimum of ' + money(floorMinimum) + ' applied once to the job'); }
     if (tb.length || tneed.length) out.fitting = {amount:tneed.length ? 0 : round2(ta), partial:tneed.length ? round2(ta) : 0, text:tb.join('. ') + (tneed.length ? (tb.length ? '. ' : '') + 'No fitting rate is set for ' + tneed.join(' or ') + ': type the fitting price.' : '')};
+    if (runnerFit){ out.runnerTemplate = {amount:round2(num(list.runnerVisit)), text:'Template visit, fixed charge of ' + money(list.runnerVisit) + '. Paid to the fitter at the visit.'}; out.runnerFit = {amount:round2(num(list.runnerVisit)), text:'Final fit, fixed charge of ' + money(list.runnerVisit) + '. Paid to the fitter at the visit.'}; }
+    var concAreas = concreteRooms(job); if (concAreas.length) out.gripfill = {amount:round2(concAreas.length * num(list.gripfill)), text:concAreas.length + (concAreas.length === 1 ? ' area' : ' areas') + ' on concrete × ' + money(list.gripfill) + ' = ' + money(round2(concAreas.length * num(list.gripfill))) + '. Paid to the fitter.'};
     var wood = woodRooms(job, g), lvt=woodRooms(job,g,true);
     if (wood.area || lvt.area){
       out.glue = {amount:round2(wood.area * list.glue+lvt.area*list.lvtGlue), needQty:round2(wood.area+lvt.area),needUnit:'m²',text:[wood.area?sqm(wood.area)+' engineered × '+per(list.glue):'',lvt.area?sqm(lvt.area)+' glue-down LVT × '+per(list.lvtGlue):''].filter(Boolean).join('; ')};
@@ -1818,9 +1870,11 @@ window.IFDLogic = (function(){
       toArrange(job).forEach(function(v){ w.push({tone:String(v.at || '').slice(0, 10) < today ? 'bad' : 'warn', text:PRE_KINDS[v.kind] + (String(v.at || '').slice(0, 10) < today ? ' still not arranged' : ' to be arranged') + (v.who ? ' by ' + v.who : '')}); });
       preOf(job).forEach(function(v){
         var ps = preArrivalState(v, today);
-        if (preLate(v, today)) w.push({tone:'bad', text:PRE_KINDS[v.kind] + ' was due ' + fmtDay(v.date) + ', findings not in'});
+        if (preLate(v, today)) w.push({tone:'bad', text:PRE_KINDS[v.kind] + ' was due ' + fmtDay(v.date) + (isStaged(v) ? ', not marked done' : ', findings not in')});
         else if (ps === 'overdue') w.push({tone:'bad', text:'Arrival time not confirmed for the ' + PRE_KINDS[v.kind].toLowerCase()});
       });
+      var stv = stagedNeeds(job).template ? stagedVisit(job, 'template') : null;
+      if (stv && stv.status === 'done' && !stitched(job)) w.push({tone:validISO(job.date) && daysBetween(today, job.date) <= 1 ? 'bad' : 'warn', text:'Runner stitching to finish' + (validISO(job.date) ? ' before the final fit on ' + fmtDay(job.date) : '')});
     }
     if (job.status === 'done'){
       if (balanceOf(job) > 0) w.push({tone:'bad', text:money(balanceOf(job)) + ' still owed'});
@@ -1967,7 +2021,7 @@ window.IFDLogic = (function(){
     isFinalBay:isFinalBay, lineAllocated:lineAllocated, supplyOf:supplyOf, supplyState:supplyState, dLines:dLines, dRecs:dRecs, dGot:dGot, dOutstanding:dOutstanding,
     deliveryState:deliveryState, deliveryTrouble:deliveryTrouble, needsSupply:needsSupply, countPlan:countPlan,
     shelfMaths:shelfMaths, expectedOnShelf:expectedOnShelf, countToOnHand:countToOnHand,
-    SIZE_CHECKS:SIZE_CHECKS, SOURCES:SOURCES, ROOM_STATUS:ROOM_STATUS, ROOM_TONE:ROOM_TONE, PRE_KINDS:PRE_KINDS, OUTCOMES:OUTCOMES, OUTCOME_TONE:OUTCOME_TONE, SPARE:SPARE,
+    SIZE_CHECKS:SIZE_CHECKS, SOURCES:SOURCES, ROOM_STATUS:ROOM_STATUS, ROOM_TONE:ROOM_TONE, PRE_KINDS:PRE_KINDS, STAGED:STAGED, STAGED_KINDS:STAGED_KINDS, isStaged:isStaged, isRunnerRoom:isRunnerRoom, runnerRooms:runnerRooms, concreteRooms:concreteRooms, stagedNeeds:stagedNeeds, stagedVisit:stagedVisit, stitched:stitched, stagedDateProblems:stagedDateProblems, stagedProblems:stagedProblems, OUTCOMES:OUTCOMES, OUTCOME_TONE:OUTCOME_TONE, SPARE:SPARE,
     fmtM:fmtM, roomArea:roomArea, roomSize:roomSize, roomsOf:roomsOf, measuredArea:measuredArea, roomChanged:roomChanged, roomHistory:roomHistory, picsOf:picsOf, parseRoomSize:parseRoomSize,
     preOf:preOf, isMeasure:isMeasure, isInspection:isInspection, latestInspection:latestInspection, preArrivalState:preArrivalState, preTries:preTries, preLate:preLate,
     herringboneScope:herringboneScope,herringboneInspection:herringboneInspection, checksOutstanding:checksOutstanding, sizeEffect:sizeEffect, newlyShort:newlyShort, roomsFromQuote:roomsFromQuote, spareFromText:spareFromText,
@@ -2852,7 +2906,7 @@ function catalogueQuote(p,v){
  let floorUnderlays=[],saving=false,fulfilment='Fitting',walkinPct=0,agreedTotal=null,priceComplete=false;const customerDetails=h('div',{hidden:true}),discountControls=h('div',{class:'seg',role:'group','aria-label':'Quote discount'});function drawDiscount(){discountControls.replaceChildren(...[0,...L.discountsOf(L.priceList(S.prices))].map(p=>btn(p?p+'%':'No discount',()=>{walkinPct=p;drawDiscount();calculate();},walkinPct===p?'pri':'sm')));}drawDiscount();
  const fulfilmentBox=h('div',{class:'seg',role:'group','aria-label':'How the customer wants the order'});
  function drawFulfilment(){fulfilmentBox.replaceChildren(...['Fitting','Collection','Delivery'].map(type=>btn(type==='Fitting'?'Book fitting':type,()=>{fulfilment=type;drawFulfilment();drawRooms();calculate();},type===fulfilment?'pri':'')));}drawFulfilment();
- function job(){syncLandings();const rooms={};rows.forEach((r,i)=>{const item=productOf(r),c=item.ch,k=L.floorKind(c.title,c.type),isCarpet=c.unit==='m';rooms['r'+i]={n:i+1,name:r.stair?'Stairs':r.name||'Room '+(i+1),len:Number(r.len)||0,wid:Number(r.wid)||0,area:L.round2((Number(r.len)||0)*(Number(r.wid)||0)),inputMeasurements:JSON.parse(JSON.stringify(r.inputMeasurements)),source:'customer',cutAllowance:0,status:'unverified',want:c.k,underlayProduct:r.underlayProduct?{...r.underlayProduct}:null,underlayGrade:r.underlayGrade,spec:{featureStrip:r.featureStrip?{...r.featureStrip}:null,fitting:fulfilment==='Fitting'&&r.fitting,floor:isCarpet?'carpet':'flooring',underlay:!c.integratedUnderlay&&!/sheet vinyl/i.test(c.type||'')&&!k.wood&&!k.glueDown&&r.under,gripper:isCarpet&&!/sheet vinyl/i.test(c.type||'')&&r.edge,beading:!isCarpet&&r.edge,bars:{...r.bars},old:r.uplift,uplift:fulfilment==='Fitting'&&r.uplift,furniture:fulfilment==='Fitting'&&r.furniture,skirting:fulfilment==='Fitting'&&!!r.skirting,skirtingMetres:fulfilment==='Fitting'&&r.skirting?Number(r.skirtingMetres)||0:0,dir:isCarpet?'len':'any'}};if(r.stair){try{Object.assign(rooms['r'+i],window.IFDStairs.room(r.stair,'Stairs'));rooms['r'+i].note=window.IFDStairs.summary(r.stair)+' Staff-entered sizes; no extra cutting allowance. Estimator must verify.';}catch(e){rooms['r'+i].walkinStairs=r.stair;rooms['r'+i].area=0;}}});const used=new Set(rows.map(r=>productOf(r).ch.k));return {leadId:lead?.id||'',walkin:true,test:practice.checked,status:'open',type:fulfilment==='Fitting'&&!rows.some(r=>r.fitting)?'Collection':fulfilment,source:'catalogue',walkinDiscount:walkinPct,walkinAgreedTotal:agreedTotal,diary:false,date:'',fitter:'',sizeCheck:'estimator',rooms,brief:{choices:Array.from(new Map(rows.map(r=>{const x=productOf(r);return [x.ch.k,{...x.ch}];})).values()),rooms:rows.map(r=>({name:r.name,want:productOf(r).ch.k})),also:[]},customer:{name:name.value.trim(),phone:phone.value.trim(),email:email.value.trim(),address:address.value.trim(),postcode:postcode.value.trim()},lines:{},pay:{},total:0,quote:[],pre:{}};}
+ function job(){syncLandings();const rooms={};rows.forEach((r,i)=>{const item=productOf(r),c=item.ch,k=L.floorKind(c.title,c.type),isCarpet=c.unit==='m';rooms['r'+i]={n:i+1,name:r.stair?'Stairs':r.name||'Room '+(i+1),len:Number(r.len)||0,wid:Number(r.wid)||0,area:L.round2((Number(r.len)||0)*(Number(r.wid)||0)),inputMeasurements:JSON.parse(JSON.stringify(r.inputMeasurements)),source:'customer',cutAllowance:0,status:'unverified',want:c.k,concrete:isCarpet&&fulfilment==='Fitting'&&!/sheet vinyl/i.test(c.type||'')&&!!r.concrete,underlayProduct:r.underlayProduct?{...r.underlayProduct}:null,underlayGrade:r.underlayGrade,spec:{featureStrip:r.featureStrip?{...r.featureStrip}:null,fitting:fulfilment==='Fitting'&&r.fitting,floor:isCarpet?'carpet':'flooring',underlay:!c.integratedUnderlay&&!/sheet vinyl/i.test(c.type||'')&&!k.wood&&!k.glueDown&&r.under,gripper:isCarpet&&!/sheet vinyl/i.test(c.type||'')&&r.edge,beading:!isCarpet&&r.edge,bars:{...r.bars},old:r.uplift,uplift:fulfilment==='Fitting'&&r.uplift,furniture:fulfilment==='Fitting'&&r.furniture,skirting:fulfilment==='Fitting'&&!!r.skirting,skirtingMetres:fulfilment==='Fitting'&&r.skirting?Number(r.skirtingMetres)||0:0,dir:isCarpet?'len':'any'}};if(r.stair){try{Object.assign(rooms['r'+i],window.IFDStairs.room(r.stair,'Stairs'));rooms['r'+i].note=window.IFDStairs.summary(r.stair)+' Staff-entered sizes; no extra cutting allowance. Estimator must verify.';}catch(e){rooms['r'+i].walkinStairs=r.stair;rooms['r'+i].area=0;}}});const used=new Set(rows.map(r=>productOf(r).ch.k));return {leadId:lead?.id||'',walkin:true,test:practice.checked,status:'open',type:fulfilment==='Fitting'&&!rows.some(r=>r.fitting)?'Collection':fulfilment,source:'catalogue',walkinDiscount:walkinPct,walkinAgreedTotal:agreedTotal,diary:false,date:'',fitter:'',sizeCheck:'estimator',rooms,brief:{choices:Array.from(new Map(rows.map(r=>{const x=productOf(r);return [x.ch.k,{...x.ch}];})).values()),rooms:rows.map(r=>({name:r.name,want:productOf(r).ch.k})),also:[]},customer:{name:name.value.trim(),phone:phone.value.trim(),email:email.value.trim(),address:address.value.trim(),postcode:postcode.value.trim()},lines:{},pay:{},total:0,quote:[],pre:{}};}
  function productIssues(){return rows.flatMap(r=>{const {ch:c,gd:g}=productOf(r);return [!c.k?r.name+': choose flooring.':null,productOf(r).p?.supplierSpecMissing?r.name+': supplier price is confirmed; width or pack coverage needs confirmation.':null,r.under&&c.unit!=='m'&&!L.floorKind(c.title,c.type).wood&&!L.floorKind(c.title,c.type).glueDown&&!r.underlayProduct?r.name+': choose underlay.':null,g.clash?r.name+': pack coverage conflicts with the product name.':null,c.unit==='m'&&(!(c.w>0)||!c.widths.includes(c.w))?r.name+': choose a confirmed supplier roll width.':null,c.unit==='m'&&r.len>0&&r.wid>0&&!L.carpetPlan(r.len,r.wid,{widths:c.widths,dir:'len',allowance:0}).fits?r.name+': this room does not fit the selected roll. Choose an available wider roll or arrange a reviewed join plan.':null,c.unit!=='m'&&!g.cov?r.name+': Pack coverage is missing.':null,r.stair&&c.unit!=='m'?r.name+': choose carpet for stairs.':null].filter(Boolean);});}
  function chooseProduct(r,pr,vr){({p:pr,v:vr}=catalogueFurlongProduct(pr,vr));let item=products.find(x=>pr.internalId?x.ch.internalKey===pr.internalKey:!x.ch.internalId&&x.ch.variantId===vr.id);if(!item){item={p:pr,v:vr,ch:{...catalogueChoice(pr,vr),k:'catalogue'+products.length},gd:catalogueGoods(pr,vr)};products.push(item);}if(r.stair&&(item.ch.unit!=='m'||/sheet vinyl/i.test(item.ch.type||'')))return;if(item.ch.integratedUnderlay||/sheet vinyl/i.test(item.ch.type||'')){r.under=false;r.edge=false;}if(item.ch.unit==='m'){r.fitting=true;r.uplift=false;r.furniture=false;r.underlayProduct=null;r.bars.ff=0;}if(r.product!==item.ch.k)r.featureStrip=null;r.product=item.ch.k;r.choosing=false;syncLandings();drawRooms();calculate();}
  let cataloguePromise;
@@ -2875,7 +2929,7 @@ function catalogueQuote(p,v){
  if(!r.choosing)return h('div',{},h('details',{},h('summary',{text:'Choose a supplier product for this area'}),supplierPicker),h('b',{text:selected.ch.title}),h('p',{class:'banner',text:priceText(selected.p,selected.v)}),btn('Browse full catalogue for room '+(i+1),()=>{r.choosing=true;drawRooms();},'sm'));
  const picker=h('div',{},h('details',{},h('summary',{text:'Choose a supplier product for this area'}),supplierPicker),h('b',{text:r.carpetOnly?'Choose carpet for '+r.name:'Full flooring catalogue'}),selected.ch.k?btn('Cancel carpet change',()=>{r.choosing=false;drawRooms();},'sm'):null,r.carpetOnly?null:category,query,btn('Search products for room '+(i+1),()=>search(false),'sm'),status,results,more);if(activeRoom===i)search(false);return picker;}
  function featureStripEditor(r,i){return h('details',{},h('summary',{text:'Feature strips (optional)'}),field('Strip colour / finish',h('select',{class:'in','aria-label':'Feature strip room '+(i+1),onchange:e=>{r.featureStrip=e.target.value?{code:e.target.value,metres:'',compatible:false}:null;drawRooms();calculate();}},h('option',{value:'',text:'No feature strip',selected:!r.featureStrip}),L.FEATURE_STRIPS.map(x=>h('option',{value:x.code,text:x.name+' · '+L.money(x.price)+' / linear metre',selected:r.featureStrip?.code===x.code})))),r.featureStrip?h('div',{},field('Length required (linear metres)',h('input',{class:'in',type:'number',min:'0.01',max:'1000',step:'0.01',value:r.featureStrip.metres,'aria-label':'Feature strip metres room '+(i+1),oninput:e=>{r.featureStrip.metres=e.target.value;calculate();}})),h('label',{},h('input',{type:'checkbox',checked:r.featureStrip.compatible,'aria-label':'Feature strip compatibility room '+(i+1),onchange:e=>{r.featureStrip.compatible=e.target.checked;calculate();}}),' Confirmed suitable for this 2.5mm glue-down floor'),h('p',{class:'small',text:'Supplied and charged as whole 1-metre lengths. Enter the measured strip run, including the cutting allowance you require.'})):null);}
- function roomExtras(r,i){const c=productOf(r).ch,isCarpet=c.unit==='m',k=L.floorKind(c.title,c.type),tick=(key,label,disabled=false)=>h('label',{},h('input',{type:'checkbox',checked:!!r[key]&&!disabled,disabled,'aria-label':label+' room '+(i+1),onchange:e=>{r[key]=e.target.checked;if(key==='skirting'&&r.skirting)r.edge=false;drawRooms();calculate();}}),' '+label);const underSelect=r.under&&!k.wood&&!k.glueDown?(isCarpet?field('Carpet underlay',h('select',{class:'in','aria-label':'Carpet underlay room '+(i+1),onchange:e=>{r.underlayGrade=e.target.value;calculate();}},['10','12'].map(grade=>h('option',{value:grade,text:(grade==='10'?'Super Soft 10mm':'Superior 12mm')+' · '+L.money(L.priceList(S.prices)[grade==='10'?'underlay10':'underlay12'])+' / m²',selected:r.underlayGrade===grade})))):field('Underlay for this room',h('select',{class:'in','aria-label':'Underlay product room '+(i+1),onchange:e=>{r.underlayProduct=floorUnderlays.find(u=>u.id===e.target.value)||null;calculate();}},h('option',{value:'',text:'Choose underlay',selected:!r.underlayProduct}),floorUnderlays.map(u=>h('option',{value:u.id,text:u.title+' · '+L.money(u.pack),selected:r.underlayProduct?.id===u.id}))))):null;return h('div',{},h('div',{class:'ticks'},tick('under','Underlay required',k.wood||k.glueDown||c.integratedUnderlay||/sheet vinyl/i.test(c.type||'')),/sheet vinyl/i.test(c.type||'')?null:tick('edge',isCarpet?'Gripper required':'Beading required'),isCarpet?h('label',{},h('input',{type:'checkbox',checked:!!r.showBars||Object.values(r.bars).some(n=>n>0),'aria-label':'Door bars required room '+(i+1),onchange:e=>{r.showBars=e.target.checked;if(!r.showBars)Object.keys(r.bars).forEach(k=>r.bars[k]=0);drawRooms();calculate();}}),' Door bars required'):null,isCarpet?null:[tick('fitting','Fitting required',fulfilment!=='Fitting'),tick('uplift','Uplift and disposal',fulfilment!=='Fitting'),tick('furniture','Move furniture',fulfilment!=='Fitting')]),fulfilment==='Fitting'?tick('skirting','Remove and refit existing skirting — £5 per metre'):null,r.skirting&&fulfilment==='Fitting'?h('div',{},field('Skirting length in metres',h('input',{class:'in',type:'number',min:'0.01',step:'0.01',value:r.skirtingMetres||'',oninput:e=>{r.skirtingMetres=e.target.value;calculate();}})),h('p',{class:'small',text:"Our fitters take care when removing and refitting existing skirting, but marks and disturbed paintwork are unavoidable. Please allow for decorating touch-ups afterwards. Filling nail holes, painting and decorating are not included and remain the customer’s responsibility. This does not affect your statutory rights."})):null,k.glueDown?featureStripEditor(r,i):null,underSelect,h('p',{class:'small',text:fulfilment==='Fitting'&&r.fitting?'Fitting included at the saved rate for this floor; job minimums are applied once. Paid separately to the fitter.':'Supply only for this room — no fitting charged.'}),k.wood?h('aside',{class:'wood-fitting-explainer','aria-label':'Why we fully bond engineered wood'},h('h4',{text:'Premium engineered wood fitting — fully bonded'}),h('p',{text:'We bond the whole floor to a suitably prepared subfloor with full-spread adhesive. This helps reduce board movement and the risk of creaking underfoot, giving the floor a firm, solid feel.'}),h('p',{class:'wood-fitting-note',text:'Explain to the customer: this is our premium fitting method. Glue and preparation are included at the saved rates, subject to site checks and the flooring manufacturer’s installation requirements.'})):k.glueDown?h('p',{class:'small',text:'Full-spread glue and floor preparation included at the saved rates, subject to site checks.'}):null);}
+ function roomExtras(r,i){const c=productOf(r).ch,isCarpet=c.unit==='m',k=L.floorKind(c.title,c.type),tick=(key,label,disabled=false)=>h('label',{},h('input',{type:'checkbox',checked:!!r[key]&&!disabled,disabled,'aria-label':label+' room '+(i+1),onchange:e=>{r[key]=e.target.checked;if(key==='skirting'&&r.skirting)r.edge=false;drawRooms();calculate();}}),' '+label);const underSelect=r.under&&!k.wood&&!k.glueDown?(isCarpet?field('Carpet underlay',h('select',{class:'in','aria-label':'Carpet underlay room '+(i+1),onchange:e=>{r.underlayGrade=e.target.value;calculate();}},['10','12'].map(grade=>h('option',{value:grade,text:(grade==='10'?'Super Soft 10mm':'Superior 12mm')+' · '+L.money(L.priceList(S.prices)[grade==='10'?'underlay10':'underlay12'])+' / m²',selected:r.underlayGrade===grade})))):field('Underlay for this room',h('select',{class:'in','aria-label':'Underlay product room '+(i+1),onchange:e=>{r.underlayProduct=floorUnderlays.find(u=>u.id===e.target.value)||null;calculate();}},h('option',{value:'',text:'Choose underlay',selected:!r.underlayProduct}),floorUnderlays.map(u=>h('option',{value:u.id,text:u.title+' · '+L.money(u.pack),selected:r.underlayProduct?.id===u.id}))))):null;return h('div',{},h('div',{class:'ticks'},tick('under','Underlay required',k.wood||k.glueDown||c.integratedUnderlay||/sheet vinyl/i.test(c.type||'')),/sheet vinyl/i.test(c.type||'')?null:tick('edge',isCarpet?'Gripper required':'Beading required'),isCarpet&&fulfilment==='Fitting'&&!/sheet vinyl/i.test(c.type||'')?tick('concrete','Concrete floor (Gripfill visit before fitting)'):null,isCarpet?h('label',{},h('input',{type:'checkbox',checked:!!r.showBars||Object.values(r.bars).some(n=>n>0),'aria-label':'Door bars required room '+(i+1),onchange:e=>{r.showBars=e.target.checked;if(!r.showBars)Object.keys(r.bars).forEach(k=>r.bars[k]=0);drawRooms();calculate();}}),' Door bars required'):null,isCarpet?null:[tick('fitting','Fitting required',fulfilment!=='Fitting'),tick('uplift','Uplift and disposal',fulfilment!=='Fitting'),tick('furniture','Move furniture',fulfilment!=='Fitting')]),fulfilment==='Fitting'?tick('skirting','Remove and refit existing skirting — £5 per metre'):null,r.skirting&&fulfilment==='Fitting'?h('div',{},field('Skirting length in metres',h('input',{class:'in',type:'number',min:'0.01',step:'0.01',value:r.skirtingMetres||'',oninput:e=>{r.skirtingMetres=e.target.value;calculate();}})),h('p',{class:'small',text:"Our fitters take care when removing and refitting existing skirting, but marks and disturbed paintwork are unavoidable. Please allow for decorating touch-ups afterwards. Filling nail holes, painting and decorating are not included and remain the customer’s responsibility. This does not affect your statutory rights."})):null,k.glueDown?featureStripEditor(r,i):null,underSelect,h('p',{class:'small',text:fulfilment==='Fitting'&&r.fitting?'Fitting included at the saved rate for this floor; job minimums are applied once. Paid separately to the fitter.':'Supply only for this room — no fitting charged.'}),k.wood?h('aside',{class:'wood-fitting-explainer','aria-label':'Why we fully bond engineered wood'},h('h4',{text:'Premium engineered wood fitting — fully bonded'}),h('p',{text:'We bond the whole floor to a suitably prepared subfloor with full-spread adhesive. This helps reduce board movement and the risk of creaking underfoot, giving the floor a firm, solid feel.'}),h('p',{class:'wood-fitting-note',text:'Explain to the customer: this is our premium fitting method. Glue and preparation are included at the saved rates, subject to site checks and the flooring manufacturer’s installation requirements.'})):k.glueDown?h('p',{class:'small',text:'Full-spread glue and floor preparation included at the saved rates, subject to site checks.'}):null);}
  function calculate(){priceComplete=false;Object.values(roomCostNodes).forEach(x=>{x.body.replaceChildren(h('p',{class:'small',text:'Choose flooring and enter sizes to see this area’s costs.'}));x.total.textContent='';});const j=job(),complete=rows.filter(r=>productOf(r).ch.k&&!r.error&&Number(r.len)>0&&Number(r.wid)>0),allComplete=complete.length===rows.length;for(const [key,r] of Object.entries(j.rooms)){if(!r.want||!(r.len>0&&r.wid>0)||rows[Number(key.slice(1))]?.error)delete j.rooms[key];}if(!Object.keys(j.rooms).length){preview.replaceChildren(h('p',{text:'Choose flooring and enter sizes to see prices.'}));return;}const rawCat=L.catalogue(j,S.prices,goods(),{underlay:'10'}),cat={...rawCat};L.quoteRows(j,goods()).forEach(row=>{if(cat[row.key]?.amount>0)cat[row.key]={...cat[row.key],amount:L.discounted(row.label,cat[row.key].amount,walkinPct)};});const valid=complete.every(r=>Number(r.len)<=100&&Number(r.wid)<=100),issues=[];preview.replaceChildren();if(!valid){preview.append(h('p',{text:'Enter each room’s length and width using the unit selectors.'}));return;}const areaCosts=catalogueAreaCosts(j,S.prices,goods(),cat);Object.entries(areaCosts).forEach(([key,cost])=>{const source=rows[Number(key.slice(1))];if(source?.landingFor)return;const landIndex=source?.landingDraft?rows.indexOf(source.landingDraft):-1,extra=landIndex>=0?areaCosts['r'+landIndex]:null;if(extra){cost={...cost,total:L.round2(cost.total+extra.total),lines:cost.lines.map(line=>{const other=extra.lines.find(x=>x.label===line.label);return other?{...line,amount:line.amount===null||other.amount===null?null:L.round2(line.amount+other.amount),text:line.text+' '+other.text}:line;}).concat(extra.lines.filter(line=>!cost.lines.some(x=>x.label===line.label)))};}const nodes=roomCostNodes[key];if(!nodes)return;nodes.total.textContent=L.money(cost.total)+(cost.lines.some(x=>x.amount===null)?' known costs':'');nodes.body.replaceChildren(h('h4',{text:cost.lines.some(x=>x.amount===null)?'Incomplete price — check missing items':'This area: '+L.money(cost.total)}),...cost.lines.map(line=>h('div',{class:'tight'},h('b',{text:line.label+': '+(line.amount===null?'Needs checking':L.money(line.amount))}),h('p',{class:'small muted',text:line.text}))));});issues.push(...productIssues());let total=0;const breakdown=h('details',{class:'walkin-breakdown',open:true},h('summary',{text:'Price breakdown'}));L.quoteRows(j,goods()).forEach(r=>{const z=cat[r.key];if(!z||!(z.amount>0)){issues.push(r.label+' needs a price or check.');}else total+=z.amount;breakdown.append(h('div',{class:'card tight'},h('b',{text:r.label+': '+(z?.amount>0?L.money(z.amount):'Needs checking')}),h('p',{class:'small',text:z?.text||r.note||''})));});preview.append(h('h3',{text:(!allComplete?'Subtotal for completed areas: ':issues.length?'Known-price subtotal: ':'Estimated total: ')+L.money(L.round2(total))}));if(rows.some(r=>r.stair)){const supply=L.supplyPlan(j);preview.append(h('section',{class:'card',role:'group','aria-label':'Combined carpet requirement'},h('h3',{text:'Combined carpet requirement'}),h('p',{text:'Cuts are grouped by carpet and colour; different carpets stay separate. Staff-entered sizes are used without extra cutting allowances; pile direction is kept aligned.'}),...supply.groups.map(g=>h('div',{},h('b',{text:g.names.join(', ')}),...(g.cuts||[]).map(c=>h('p',{text:c.length.toFixed(2)+' × '+c.width.toFixed(2)+' m — '+c.note})))),h('b',{text:'Total carpet: '+L.round2(supply.groups.reduce((n,g)=>n+g.sq,0))+' m²'}),...supply.problems.map(text=>h('p',{class:'banner warn',text}))));}preview.append(breakdown);priceComplete=allComplete&&!issues.length;agreedTotal=L.round2(total);if(walkinPct)preview.append(h('p',{text:walkinPct+'% discount applied to eligible shop items. Fitter payment and shop fees stay unchanged.'}));if(issues.length)preview.append(h('p',{class:'banner warn',text:Array.from(new Set(issues)).join(' ')}));preview.append(h('p',{class:'small muted',text:'Fitting is paid separately to the fitter. Customer sizes remain unverified. No stock is reserved by this estimate.'}));}
  function roomRollWidth(r,i){const item=productOf(r);if(item.ch.unit!=='m')return null;const widths=[...new Set((item.p.supplierWidths?.length?item.p.supplierWidths:item.v.colourVariants?.length?item.v.colourVariants.map(v=>catalogueRollWidth(item.p,v)):item.ch.widths||[item.ch.w]).map(Number).filter(w=>w>0))];return field('Carpet / vinyl roll width',h('select',{class:'in',style:'max-width:160px','aria-label':'Carpet roll width room '+(i+1),onchange:e=>{r.rollWidth=Number(e.target.value);drawRooms();calculate();}},widths.map(w=>h('option',{value:String(w),text:w+' metres',selected:w===item.ch.w}))));}
  function drawRooms(){const hasCarpet=rows.some(r=>productOf(r).ch.unit==='m'&&!/sheet vinyl/i.test(productOf(r).ch.type||'')&&productOf(r).ch.k);if(stairButton)stairButton.hidden=!hasCarpet;roomsBox.replaceChildren();Object.keys(roomCostNodes).forEach(k=>delete roomCostNodes[k]);rows.forEach((r,i)=>{if(r.landingFor)return;const costBody=h('div',{class:'card tight',role:'group','aria-label':'Cost breakdown room '+(i+1)}),costTotal=h('strong',{class:'small'});roomCostNodes['r'+i]={body:costBody,total:costTotal};const conversion=h('p',{class:'banner',role:'status'});function update(){if(r.stair){try{const z=window.IFDStairs.room(r.stair,r.name);r.len=z.len;r.wid=z.wid;r.error='';conversion.textContent=z.note;}catch(e){r.error=e.message;r.len='';r.wid='';conversion.textContent=e.message;}calculate();return;}const l=window.IFDMeasures.convert(r.inputMeasurements.length),w=window.IFDMeasures.convert(r.inputMeasurements.width);r.len=l.error?'':l.metres;r.wid=w.error?'':w.metres;conversion.textContent=l.error||w.error?'Enter both dimensions. Feet and inches can include fractions such as 6 1/2.':l.original+' × '+w.original+' = '+l.metres.toFixed(4)+' × '+w.metres.toFixed(4)+' m · '+L.round2(l.metres*w.metres)+' m²';if(!l.error&&!w.error&&productOf(r).ch.unit==='m'){const ch=productOf(r).ch,pl=L.carpetPlan(l.metres,w.metres,{widths:ch.widths,dir:'len',allowance:0});conversion.textContent='Exact room: '+l.metres.toFixed(2)+' × '+w.metres.toFixed(2)+' m = '+L.round2(l.metres*w.metres)+' m² (underlay). '+(!(ch.w>0)?'Select a confirmed supplier roll width before pricing.':pl?.fits?'Carpet charged: '+pl.best.cut.toFixed(2)+' × '+pl.best.rollW.toFixed(2)+' m = '+pl.best.sq.toFixed(2)+' m². Full roll width; no extra cutting allowance. Length rounded only to the next 10cm order unit.':'Does not fit this roll — select a wider available roll or ask the shop to review.');}calculate();}const dimension=(key,label)=>{let m=r.inputMeasurements[key];const units=h('select',{class:'in','aria-label':label+' unit for room '+(i+1),onchange:e=>{r.inputMeasurements[key]=window.IFDMeasures.reunit(m,e.target.value);drawRooms();}},[['m','Metres'],['cm','Centimetres'],['ftin','Feet and inches'],['in','Inches only']].map(([value,text])=>h('option',{value,text,selected:m.unit===value})));const value=h('input',{class:'in',type:'text',inputmode:'decimal',value:m.value,placeholder:m.unit==='ftin'?'Feet':'Size','aria-label':label+' value for room '+(i+1),oninput:e=>{m.value=e.target.value;update();}}),inches=h('input',{class:'in',type:'text',inputmode:'decimal',value:m.inches,placeholder:'Inches','aria-label':label+' inches for room '+(i+1),hidden:m.unit!=='ftin',oninput:e=>{m.inches=e.target.value;update();}});return h('div',{},h('b',{text:(productOf(r).ch.unit==='m'?'Exact room ':'')+label.toLowerCase()}),units,value,inches);};roomsBox.append(h('details',{class:'card walkin-room',open:activeRoom===i},h('summary',{onclick:e=>{e.preventDefault();activeRoom=activeRoom===i?-1:i;drawRooms();}},h('strong',{text:r.name||'Room '+(i+1)}),h('span',{class:'small',text:productOf(r).ch.title+' · '+(r.len&&r.wid?(r.stair?r.stair.count+' steps':Number(r.len).toFixed(2)+' × '+Number(r.wid).toFixed(2)+' m'):'Sizes needed')}),costTotal),h('div',{class:'sec walkin-editor'},field('Room name',h('input',{class:'in',value:r.name,'aria-label':'Room name '+(i+1),oninput:e=>{r.name=e.target.value;calculate();}})),roomProduct(r,i),roomRollWidth(r,i),r.stair?window.IFDStairs.draw(r,i,h,field,btn,update,()=>{drawRooms();calculate();}):h('div',{class:'grid2'},dimension('length','Length'),dimension('width','Width')),conversion,landingPanel(r,i),roomExtras(r,i),h('details',{open:productOf(r).ch.unit==='m',hidden:productOf(r).ch.unit==='m'&&!r.showBars&&!Object.values(r.bars).some(n=>n>0)},h('summary',{text:'Door bars for this room'}),premiumBarPicker(r.bars,calculate),Object.entries(L.BAR_KINDS).filter(([key])=>!L.PREMIUM_BARS[key]&&(productOf(r).ch.unit!=='m'||key!=='ff')).map(([key,label])=>field(label,h('input',{class:'in',type:'number',min:0,step:1,value:r.bars[key],'aria-label':label+' room '+(i+1),oninput:e=>{r.bars[key]=Math.max(0,Math.floor(Number(e.target.value)||0));calculate();}})))),r.stair?h('details',{},h('summary',{text:'Stairs & landing price breakdown'}),costBody):costBody,h('div',{class:'bar'},btn('Done — back to room list',()=>{activeRoom=-1;drawRooms();calculate();},'pri'),btn('Remove room',()=>{const land=r.landingDraft;if(land&&rows.includes(land))rows.splice(rows.indexOf(land),1);rows.splice(rows.indexOf(r),1);activeRoom=Math.min(i,rows.length-1);drawRooms();calculate();},'sm')))));update();});}
@@ -4858,7 +4912,7 @@ function measureDialog(lead=null){
   const dayPick = dayStrip(date, {needPerson:true, quiet:true, person:() => who.value(), post:() => post.value});
   post.addEventListener('input', () => { area.refresh(); dayPick.refresh(); }); date.addEventListener('change', showClash);
   const draw = () => {
-    kinds.replaceChildren(); Object.keys(L.PRE_KINDS).forEach(k => kinds.append(h('label', {class:'radio'}, h('input', {type:'radio', name:'mKind', value:k, checked:kind === k, onchange:() => { kind = k; area.refresh(); }}), h('span', {text:L.PRE_KINDS[k]}))));
+    kinds.replaceChildren(); Object.keys(L.PRE_KINDS).filter(k => !L.STAGED_KINDS[k]).forEach(k => kinds.append(h('label', {class:'radio'}, h('input', {type:'radio', name:'mKind', value:k, checked:kind === k, onchange:() => { kind = k; area.refresh(); }}), h('span', {text:L.PRE_KINDS[k]}))));
     slotSeg.replaceChildren(); [['', 'Any time'], ['AM', 'AM'], ['PM', 'PM']].forEach(x => slotSeg.append(h('button', {type:'button', class:slot === x[0] ? 'on' : '', onclick:() => { slot = x[0]; draw(); }}, x[1])));
   };
   draw();
@@ -5187,6 +5241,7 @@ function roomDialog(job, r){
   const src = h('select', {class:'in', id:'roomSource'}, h('option', {value:'', text:'Choose who'}), Object.keys(L.SOURCES).map(k => h('option', {value:k, text:L.SOURCES[k], selected:editing && r.source === k})));
   const line = fl.length > 1 ? h('select', {class:'in', id:'roomLine'}, h('option', {value:'', text:'Not said'}), fl.map(l => h('option', {value:l.k, text:l.title, selected:editing && r.line === l.k}))) : null;
   const note = h('textarea', {class:'in', id:'roomNote', placeholder:'Doorways, alcoves, bay window, which way the boards run'}); note.value = editing ? r.note || '' : '';
+  const conc = h('input', {type:'checkbox', id:'roomConcrete'}), concOk = !editing || !L.specOf(r) || L.specOf(r).floor === 'carpet'; conc.checked = editing && r.concrete === true;
   const why = h('input', {class:'in', id:'roomWhy', type:'text', placeholder:'Measured on site, customer gave the wrong room'}), whyFld = field('Why the size is changing', why), warn = h('p', {class:'small muted'});
   whyFld.hidden = true;
   const check = () => {
@@ -5202,6 +5257,7 @@ function roomDialog(job, r){
     if (!src.value){ s.say(changed ? 'Say who the new size came from.' : 'Say who these sizes came from.', true); return; }
     if (changed && !why.value.trim()){ s.say('Say why the size is changing.', true); return; }
     const rec = {name:nm, len:c.len, wid:c.wid, area:L.roomArea(c), source:src.value, note:note.value.trim(), line:line ? line.value : editing ? r.line || '' : fl.length === 1 ? fl[0].k : ''};
+    if (concOk) rec.concrete = conc.checked;
     const p = {rooms:{}}, key = editing ? r.k : 'r' + uid(); let text, flag = '';
     if (!editing){
       Object.assign(rec, {n:L.roomsOf(job).reduce((m, x) => Math.max(m, x.n || 0), 0) + 1, status:'unverified', at:nowISO(), by:S.me.id || ''});
@@ -5228,7 +5284,7 @@ function roomDialog(job, r){
   openModal(dlg(editing ? 'Correct ' + (r.name || 'the room') : 'Add a room', h('div', {class:'sec'},
     h('p', {class:'muted', text:'Enter the bare floor only. Wastage, pack rounding and carpet cut lengths are worked out on the order, never here.'}),
     field('Room', name), sz.node, h('div', {class:'grid2'}, field(editing ? 'Sizes came from' : 'Who gave these sizes', src), line ? field('Flooring for this room', line) : null),
-    whyFld, warn, field('Notes', note), s.box), [remove, btn('Cancel', closeModal), save]));
+    whyFld, warn, concOk ? h('label', {class:'tick'}, conc, 'Concrete floor (carpet): the gripper is glued down with Gripfill on a visit before the fitting') : null, field('Notes', note), s.box), [remove, btn('Cancel', closeModal), save]));
 }
 function verifyDialog(job, r){
   if (!needDb()) return;
@@ -5288,15 +5344,16 @@ function dayLoad(person, date, job, v){
   });
   return out;
 }
-function visitDialog(job, v){
-  const travel=!v&&!job.travelCheck?measureTravelBox(()=>L.briefOf(job),()=>job.customer?.postcode||''):null;
+function visitDialog(job, v, preset){
+  const staged = L.STAGED_KINDS[v ? v.kind : preset] === 1;
+  const travel=!v&&!job.travelCheck&&!staged?measureTravelBox(()=>L.briefOf(job),()=>job.customer?.postcode||''):null;
   if (!needDb()) return;
   const s = sayer(), editing = !!v;
-  let kind = editing ? v.kind : job.sizeCheck === 'estimator' ? 'measure' : job.sizeCheck === 'fitter' ? 'subfloor' : '', slot = editing ? v.slot || '' : '';
-  const who = diaryPicker('preWho', editing ? v.who || '' : '', () => { area.refresh(); dayPick.refresh(); showClash(); }), date = h('input', {class:'in', id:'preDate', type:'date', min:L.todayISO(), value:editing && L.validISO(v.date) ? v.date : ''});
+  let kind = editing ? v.kind : staged ? preset : job.sizeCheck === 'estimator' ? 'measure' : job.sizeCheck === 'fitter' ? 'subfloor' : '', slot = editing ? v.slot || '' : '';
+  const who = diaryPicker('preWho', editing ? v.who || '' : staged ? job.fitter || '' : '', () => { area.refresh(); dayPick.refresh(); showClash(); }), date = h('input', {class:'in', id:'preDate', type:'date', min:L.todayISO(), value:editing && L.validISO(v.date) ? v.date : ''});
   const kinds = h('div', {class:'radios', role:'radiogroup', 'aria-label':'Kind of visit'}), slotSeg = h('div', {class:'seg sm'}), clash = h('p', {class:'small muted'});
   const draw = () => {
-    kinds.replaceChildren(); Object.keys(L.PRE_KINDS).forEach(k => kinds.append(h('label', {class:'radio'}, h('input', {type:'radio', name:'preKind', value:k, checked:kind === k, onchange:() => { kind = k; area.refresh(); }}), h('span', {text:L.PRE_KINDS[k]}))));
+    kinds.replaceChildren(); Object.keys(L.PRE_KINDS).filter(k => staged ? k === kind : !L.STAGED_KINDS[k]).forEach(k => kinds.append(h('label', {class:'radio'}, h('input', {type:'radio', name:'preKind', value:k, checked:kind === k, onchange:() => { kind = k; area.refresh(); }}), h('span', {text:L.PRE_KINDS[k]}))));
     slotSeg.replaceChildren(); [['', 'Any time'], ['AM', 'AM'], ['PM', 'PM']].forEach(x => slotSeg.append(h('button', {type:'button', class:slot === x[0] ? 'on' : '', onclick:() => { slot = x[0]; draw(); }}, x[1])));
   };
   const showClash = () => {
@@ -5310,8 +5367,8 @@ function visitDialog(job, v){
   const area = areaBox(() => (job.customer || {}).postcode, d => { date.value = d; dayPick.refresh(); showClash(); }, {skipJob:job.id, skipVisit:editing ? v.k : '', needPerson:true, strip:true, person:() => who.value(), asap:() => kind === 'subfloor' || kind === 'both', empty:'There is no postcode on this job, so the area cannot be checked.'});
   const dayPick = dayStrip(date, {needPerson:true, quiet:true, skipJob:job.id, skipVisit:editing ? v.k : '', person:() => who.value(), post:() => (job.customer || {}).postcode});
   draw(); showClash();
-  openModal(dlg(editing ? 'Change the visit' : 'Book a measure or inspection', h('div', {class:'sec'},
-    h('p', {class:'muted', text:'This is a visit before the installation. It can be booked before the stock is in, and it has its own place in the diary.'}),
+  openModal(dlg(editing ? 'Change the visit' : staged ? 'Book the ' + L.PRE_KINDS[kind].toLowerCase() : 'Book a measure or inspection', h('div', {class:'sec'},
+    h('p', {class:'muted', text:!staged ? 'This is a visit before the installation. It can be booked before the stock is in, and it has its own place in the diary.' : kind === 'template' ? 'Visit 1 of 2. The fitter templates the stairs, then the runner is stitched. The final fit is the fitting date on the job and has to be at least ' + L.STAGED.gapDays + ' days after this visit.' : 'The gripper is glued down on the concrete with Gripfill. It has to be at least a day before the fitting so it has set.'}),
     travel?.node,kinds, h('p', {class:'subh', text:'Whose diary'}), who.node, area.node, dayPick.node, field('Time of day', slotSeg), clash, s.box),
     [btn('Cancel', closeModal), btn(editing ? 'Save the visit' : 'Book the visit', async () => {
       const p = who.value();
@@ -5321,6 +5378,7 @@ function visitDialog(job, v){
       if (offMsg(p, date.value)){ s.say(offMsg(p, date.value), true); return; }
       const rec = {kind:kind, who:p, date:date.value, slot:slot};
       if (!editing) Object.assign(rec, {n:L.preOf(job).reduce((m, x) => Math.max(m, x.n || 0), 0) + 1, status:'booked', at:nowISO(), by:S.me.id || ''});
+      if (staged){ const trial = Object.assign({}, job, {pre:Object.assign({}, job.pre || {})}); trial.pre[editing ? v.k : 'trial'] = Object.assign({}, editing ? (job.pre || {})[v.k] : {}, rec, {status:'booked'}); const bad = L.stagedDateProblems(trial); if (bad.length){ s.say(bad[0], true); return; } }
       const text = L.PRE_KINDS[kind] + (editing ? ' changed to ' : ' booked for ') + L.fmtDay(date.value) + (slot ? ' ' + slot : '') + ' with ' + p;
       await who.commit();
       try {const patch=visitPatch(editing?v:{k:'v'+uid()},rec),c=travel?.read();if(c){patch.travelCheck=c;if(c.roadMiles>20){patch.travelReview={state:'pending',requestedVisits:patch.pre,requestedAt:nowISO(),requestedBy:S.me.id};delete patch.pre;}}await patchJob(job.id,patch,patch.travelReview?'Distant measure requested — awaiting owner approval':text);closeModal();toast(patch.travelReview?'Sent to David for approval':editing?'Visit changed':'Visit booked for '+L.fmtDay(date.value)); } catch (e){ dbFail(e); }
@@ -5552,10 +5610,71 @@ function roomBlock(job, r){
     open ? h('div', {class:'bar'}, r.status !== 'verified' ? btn('Verify', () => verifyDialog(job, r), 'sm pri') : null, btn('Correct', () => roomDialog(job, r), 'sm'),
       r.status !== 'check' ? btn('Check required', () => flagRoomDialog(job, r), 'sm') : null, addPicButton(job, where, name), S.cap.assets ? btn('Sketch', () => sketchDialog(job, where, name), 'sm') : null) : null);
 }
+/* a template visit or a Gripfill visit: there are no findings to submit, the fitter has either been or not */
+function stagedDoneDialog(job, v){
+  if (!needDb()) return;
+  const s = sayer(), template = v.kind === 'template', sn = L.stagedNeeds(job), runner = template ? L.runnerRooms(job).filter(r => r.status !== 'verified') : [];
+  const who = nameBox('stagedWho', v.who || ''), whoIn = who.querySelector('input'), note = h('textarea', {class:'in', id:'stagedNote', maxLength:1000, placeholder:template ? 'Anything the stitching or the final fit needs to know' : 'Anything the fitter needs to know'});
+  const sizes = runner.length ? h('input', {type:'checkbox', id:'stagedSizes'}) : null, glued = template && sn.gripfillAtTemplate ? h('input', {type:'checkbox', id:'stagedGlued'}) : null;
+  openModal(dlg(L.PRE_KINDS[v.kind] + ' done', h('div', {class:'sec'},
+    h('p', {class:'muted', text:template ? 'The stairs have been templated. The runner now goes for stitching, and the final fit cannot go in the diary until the stitching is marked done.' : 'The gripper has been glued down and left to set.'}),
+    field('Done by', who),
+    sizes ? h('label', {class:'tick'}, sizes, 'The stair sizes on the job match the template (' + runner.map(r => r.name || 'Stairs').join(', ') + ')') : null,
+    glued ? h('label', {class:'tick'}, glued, 'The gripper was glued down with Gripfill on this visit (' + sn.areas.join(', ') + ')') : null,
+    field('Notes', note), s.box),
+    [btn('Cancel', closeModal), btn('Mark as done', async () => {
+      const nm = whoIn.value.trim();
+      if (!nm){ s.say('Say who did the visit.', true); return; }
+      if (glued && !glued.checked){ s.say('Tick that the gripper was glued down on this visit. It has to be set before the final fit.', true); return; }
+      const at = nowISO(), p = visitPatch(v, {status:'done', doneAt:at, doneBy:nm, doneById:S.me.id || '', notes:note.value.trim(), glued:!!(glued && glued.checked)});
+      if (sizes && sizes.checked){ p.rooms = {}; runner.forEach(r => { p.rooms[r.k] = {status:'verified', verBy:nm, verRole:'fitter', verOn:L.todayISO(), verAt:at, verById:S.me.id || '', verVia:v.k, checkWhy:''}; }); }
+      try { await patchJob(job.id, p, L.PRE_KINDS[v.kind] + ' done by ' + nm + (sizes && sizes.checked ? '. Stair sizes verified from the template' : '')); closeModal(); toast(template ? 'Template done. Stitching next' : 'Gripfill visit done'); } catch (e){ dbFail(e); }
+    }, 'pri')], true));
+}
+function stitchingDialog(job){
+  if (!needDb()) return;
+  const s = sayer(), who = nameBox('stitchWho', ''), whoIn = who.querySelector('input');
+  openModal(dlg('Stitching done', h('div', {class:'sec'}, h('p', {class:'muted', text:'The runner is stitched and ready for the final fit. The final fit can then go in the diary once everything else on the job is ready.'}), field('Stitched by', who), s.box),
+    [btn('Cancel', closeModal), btn('Mark stitching as done', async () => {
+      const nm = whoIn.value.trim(); if (!nm){ s.say('Say who stitched the runner.', true); return; }
+      try { await patchJob(job.id, {stitching:{doneAt:nowISO(), byName:nm, by:S.me.id || ''}}, 'Runner stitching done by ' + nm); closeModal(); toast('Stitching done'); } catch (e){ dbFail(e); }
+    }, 'pri')], true));
+}
+function stagedDoneBlock(job, v){
+  const open = job.status === 'open', out = [h('p', {class:'small muted', text:'Marked done by ' + (v.doneBy || 'someone') + ', ' + whenText(v.doneAt) + '.' + (v.glued ? ' Gripper glued down on this visit.' : '')})];
+  if (v.notes) out.push(h('p', {class:'small muted', text:v.notes}));
+  if (v.kind === 'template' && L.stagedNeeds(job).template){
+    const st = job.stitching || {};
+    if (st.doneAt) out.push(h('div', {class:'meta'}, chip('Stitching done', 'ok'), chip((st.byName || 'Someone') + ', ' + whenText(st.doneAt))));
+    else {
+      out.push(h('div', {class:'meta'}, chip('Stitching to do', 'warn'), L.validISO(job.date) ? chip('Final fit ' + L.fmtDay(job.date)) : chip('No final fit day yet', 'warn')));
+      if (open) out.push(h('div', {class:'bar'}, btn('Stitching done', () => stitchingDialog(job), 'sm pri')));
+    }
+  }
+  return out;
+}
+/* what a runner or a concrete floor needs before the fitting, with the button to book it */
+function stagedBlock(job, sn){
+  const out = [], t = sn.template ? L.stagedVisit(job, 'template') : null, g = sn.gripfill ? L.stagedVisit(job, 'gripfill') : null;
+  if (sn.template){
+    out.push(h('p', {class:'subh', text:'Stair runner: two visits'}));
+    out.push(h('p', {class:'small', text:'Visit 1 is the template. The runner is then stitched, so the final fit (the fitting date on this job) has to be at least ' + L.STAGED.gapDays + ' days later.' + (sn.gripfillAtTemplate ? ' Concrete in ' + sn.areas.join(', ') + ': the gripper is glued down with Gripfill at the template visit.' : '')}));
+    out.push(h('div', {class:'meta'}, chip(!t ? '1. Template not booked' : t.status === 'done' ? '1. Template done' : '1. Template ' + (L.validISO(t.date) ? L.fmtDay(t.date) : 'to arrange'), !t ? 'bad' : t.status === 'done' ? 'ok' : 'info'),
+      chip(L.stitched(job) ? '2. Stitching done' : '2. Stitching', L.stitched(job) ? 'ok' : t && t.status === 'done' ? 'warn' : undefined),
+      chip('3. Final fit ' + (L.validISO(job.date) ? L.fmtDay(job.date) : 'no day yet'), L.validISO(job.date) ? 'info' : 'warn')));
+    if (!t) out.push(h('div', {class:'bar'}, btn('Book the template visit', () => visitDialog(job, null, 'template'), 'sm pri')));
+  }
+  if (sn.gripfill){
+    out.push(h('p', {class:'subh', text:'Concrete floor: Gripfill visit'}));
+    out.push(h('p', {class:'small', text:'Concrete in ' + sn.areas.join(', ') + '. The gripper is glued down with Gripfill on a visit at least a day before the fitting.'}));
+    if (!g) out.push(h('div', {class:'bar'}, btn('Book the Gripfill visit', () => visitDialog(job, null, 'gripfill'), 'sm pri')));
+  }
+  return out;
+}
 function visitBlock(job, v){
   const open = job.status === 'open', t = L.todayISO(), arr = L.preArrivalState(v, t), tries = L.preTries(v), pics = L.picsOf(v), where = {visit:v.k}, sub = v.sub || null; let sure = false;
   const el = h('div', {class:'ln'},
-    h('div', {class:'ln-top'}, h('b', {text:L.PRE_KINDS[v.kind]}), v.status === 'done' ? chip('Findings in', 'ok') : L.preLate(v, t) ? chip('Findings not in', 'bad') : chip('Booked', 'info')),
+    h('div', {class:'ln-top'}, h('b', {text:L.PRE_KINDS[v.kind]}), v.status === 'done' ? chip(L.isStaged(v) ? 'Done' : 'Findings in', 'ok') : L.preLate(v, t) ? chip(L.isStaged(v) ? 'Not marked done' : 'Findings not in', 'bad') : chip('Booked', 'info')),
     h('p', {class:'small', text:(L.validISO(v.date) || v.status !== 'booked' ? L.fmtDay(v.date) + (v.slot ? ' ' + v.slot : '') : 'No day yet') + ' · ' + (v.who || 'nobody assigned')}),
     v.status === 'booked' && !L.validISO(v.date) ? h('div', {class:'meta'}, chip('Urgent: ' + (v.who || 'someone') + ' has to arrange this', 'bad'), chip('Sent ' + whenText(v.at))) : null);
   if (v.status === 'booked'){
@@ -5565,10 +5684,10 @@ function visitBlock(job, v){
       if (!sure){ sure = true; cancel.textContent = 'Yes, cancel the visit'; return; }
       try { await patchJob(job.id, visitPatch(v, {status:'cancelled', cancelledAt:nowISO()}), L.PRE_KINDS[v.kind] + ' on ' + L.fmtDay(v.date) + ' cancelled'); } catch (e){ dbFail(e); }
     }, 'sm');
-    if (open) add(el, h('div', {class:'bar'}, btn('Submit findings', () => findingsDialog(job, v), 'sm pri'),
+    if (open) add(el, h('div', {class:'bar'}, L.isStaged(v) ? btn('Mark done', () => stagedDoneDialog(job, v), 'sm pri') : btn('Submit findings', () => findingsDialog(job, v), 'sm pri'),
       arr !== 'na' ? btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job, v), 'sm') : null, arr !== 'na' && arr !== 'ok' ? btn('Could not reach them', () => noReachDialog(job, v), 'sm') : null,
       btn('Change', () => visitDialog(job, v), 'sm'), cancel));
-  } else {
+  } else if (L.isStaged(v)){ add(el, stagedDoneBlock(job, v)); } else {
     const names = Object.keys(v.verified || {}).map(k => ((job.rooms || {})[k] || {}).name || 'Room');
     add(el, [h('p', {class:'small muted', text:'Findings submitted by ' + (v.doneBy || 'someone') + (L.SOURCES[v.role] ? ' (' + L.SOURCES[v.role].toLowerCase() + ')' : '') + ', ' + whenText(v.doneAt) + '.'}),
       h('p', {class:'small'}, h('b', {text:'Sizes verified on this visit: '}), names.length ? names.join(', ') : 'none' + (v.noVerify ? ' (' + v.noVerify + ')' : '')),
@@ -5617,6 +5736,8 @@ function checksCard(job){
     if (open) add(card, h('div', {class:'bar'}, btn('Add a room', () => roomDialog(job, null), 'sm' + (rooms.length ? '' : ' pri')),
       webCount ? btn('Bring in the ' + (webCount === 1 ? 'size' : webCount + ' sizes') + ' the customer entered', () => set({rooms:fromWeb}, webCount + (webCount === 1 ? ' room' : ' rooms') + ' brought in from the website quote as the customer’s own, unverified'), 'sm') : null));
   }
+  const sn = L.stagedNeeds(job);
+  if (open && (sn.template || sn.gripfill)) add(card, stagedBlock(job, sn));
   if (pre.length || (open && job.sizeCheck !== 'none')){
     add(card, h('p', {class:'subh', text:'Measures and inspections before the installation'}));
     if (pre.length) add(card, pre.map(v => visitBlock(job, v)));
