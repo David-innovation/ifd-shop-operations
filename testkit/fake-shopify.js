@@ -63,6 +63,8 @@ function make(){
   const reserve = (input, sign) => (input.lineItems || []).forEach(it => { if (it.variantId in state.acc && input.reserveInventoryUntil) state.acc[it.variantId] -= sign * (Number(it.quantity) || 0); });
   function answer(op, vars){
     const base = {shop:{myshopifyDomain:DOMAIN}};
+    /* who supplies a product, as the shop's Shopify records it: nobody, unless a check says otherwise in state.suppliers */
+    if (op === 'AutoOrderSuppliers') return Object.assign(base, {nodes:(vars.ids || []).map(id => ({id:id, product:{supplier:(state.suppliers || {})[id] ? {value:state.suppliers[id]} : null, actualName:(state.orderNames || {})[id] ? {value:state.orderNames[id]} : null, supplierFloor:null}}))});
     if (op === 'OpsShop') return {shop:{name:'Innovation Flooring Direct', myshopifyDomain:DOMAIN}, locations:{nodes:[{id:'gid://shopify/Location/1', name:'South Elgin Place', isActive:true}]}};
     if (op === 'OpsInbox') return Object.assign(base, {orders:{nodes:[order]}});
     /* the walk-in floor picker: a few floors of each kind, and the underlays that share their search words */

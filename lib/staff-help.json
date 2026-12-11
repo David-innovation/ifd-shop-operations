@@ -133,12 +133,16 @@
   },
   {
     "title": "Stock, supplier orders and warehouse handover",
-    "tags": "cut picking delivery supplier reference allocation bay shortage stock warehouse receive delivery book in bay",
+    "tags": "cut picking delivery supplier reference allocation bay shortage stock warehouse receive delivery book in bay automatic order send order supplier email contacts reply allocation number stock not in three days late",
     "steps": [
       "Use the existing job and its approved material list. Check stock reservation, availability, location and any hold before releasing work.",
       "Stock ordered in for a customer shows at the top of the warehouse page, Receive a delivery, under For a customer’s job, as soon as the shop has put it on a supplier order with a date. When it comes off the van the warehouse taps it, enters how many arrived and the bay it went into, then checks and confirms. Part deliveries are fine: the rest stays on the list.",
       "Booking it in puts the bay on the job, and the fitter sees the same bay on his job sheet. Stock left in GOODS-IN counts as arrived but the job is not ready until it is put in a proper bay. If the page says the stock figure was not updated, tell the shop: they finish that receipt in Deliveries and nobody books it in twice.",
       "Shop stock that is not for a customer is booked in lower down the same page: 1 Delivery note, 2 Choose the product, 3 What arrived and which bay, 4 Check and confirm. Each line of the delivery note is booked once.",
+      "When a sale leaves something to order in, the supplier order is made automatically, as long as the supplier is known from the product, the supplier range or what was typed on the sale. It shows on the start screen as Send order. Press it, press Order now, check the supplier’s product names and the email, then send. Nothing goes to a supplier until someone presses send.",
+      "Items for the same supplier join one order until it is sent. Save each supplier’s order email once under Deliveries, Supplier contacts, and every order to them is addressed for you. If the supplier is not known the item stays under Waiting to be ordered: press Order it.",
+      "When the supplier replies with their allocation number and delivery date, the order shows The supplier has replied. Press Save the supplier’s number and date, check what has been filled in against their email, and save. The date then shows on the job and the start screen.",
+      "Three days before a fitting, delivery or collection, any job whose ordered stock has not arrived goes to the top of the start screen as Stock not in, and a to-do is added. Check with the supplier that day. If the stock will not make it, move the job and tell the customer.",
       "For ordered materials, prepare the supplier order using the correct product identity and job/order reference. Review the recipient and quantities before sending.",
       "Supplier replies that match an order may update its status. Ambiguous replies need shop review. An order acknowledgement is not proof that stock has arrived.",
       "On receipt, find the order/job by reference, check quantities and damage, and record the stock location and allocation. Resolve shortages before marking the job ready.",
