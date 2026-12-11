@@ -836,7 +836,7 @@ test('unfinished fitting cannot complete until tasks resolved and customer confi
  assert.equal((await s.cmd('completion.review',{jobId:base.jobId},owner)).status,200);assert.equal(s.job(base.jobId).completionNotice.reviewed,true);
  const resend={jobId:base.jobId,key:'thanks_design_resend'};assert.equal((await s.cmd('thanks.resend',resend,owner)).json.state,'sent');assert.equal((await s.cmd('thanks.resend',resend,owner)).json.duplicate,true);assert.equal(s.mailbox.state.got.length,2);assert.match(s.mailbox.state.got[1].html,/WITH OUR THANKS/);
  assert.match(saved.customerSignoffs.policy_complete.statement,/happy to pay/);
- assert.equal(saved.customerSignoffs.policy_complete.version,3);
+ assert.equal(saved.customerSignoffs.policy_complete.version,4);
  const before=structuredClone(saved),reopen={jobId:base.jobId,key:'snag_shop_test',note:'TEST customer called about a loose door bar'};
  assert.equal((await s.cmd('snag.reopen',reopen,owner)).status,200);
  assert.equal((await s.cmd('snag.reopen',reopen,owner)).json.duplicate,true);
@@ -913,5 +913,56 @@ test('the customer goes through the checklist: nothing signs off unchecked, and 
   assert.match(saved.customerSignoffs.chk_issue.statement,/will not pay the fitter until the fitter has been back and the job is 100% complete/);
   assert.ok(fw.completionProblems(saved).length>0);
   assert.equal((await sign({...b,key:'chk_again',outcome:'clear',confirmed:ids})).status,409);          // still open work: cannot be signed off as complete
+ }finally{s.stop();}
+});
+
+
+test('the customer is sent their own copy of what was signed, and the shop alone sees the quiet checks on it',async()=>{
+ const s=await boot({}, {messaging:true});try{
+  s.app.ensureUser('Lennox',FITTER,'fitter');const fitter=await s.signIn(FITTER),owner=await s.signIn(OWNER);
+  s.app.store.setDoc(docPath('settings/main'),{msgs:{testOnly:false}});
+  const fw=require('../lib/fitter-work'),ids=fw.checks(['carpet']).map(c=>c.id);
+  const mk=(id,extra)=>{const j=testJob(Object.assign({date:'2026-11-10',diary:true,lines:{l1:{title:'Test carpet',unit:'m',qty:31,w:4,state:'allocated',bay:'W4-01',picked:true,checked:true}}},extra||{}));j.fitterWork={profiles:['carpet'],checks:Object.fromEntries(ids.map(x=>[x,{state:'done'}]))};s.app.store.setDoc(docPath('jobs/'+id),j);return j;};
+  const sign=body=>s.req('POST','/api/appointments/signoff',body,fitter);
+  const scribble=[[[0.1,0.2],[0.3,0.4],[0.5,0.2]]],proper=[Array.from({length:30},(_,i)=>[0.1+i*0.02,0.5+0.2*Math.sin(i/3)])];
+  /* 1. signed in seconds, in a name that is not the customer's, with a mark for a signature */
+  mk('fast');
+  let r=await sign({jobId:'fast',date:'2026-11-10',key:'fast_sign',outcome:'clear',name:'A N Other',agreed:true,strokes:scribble,confirmed:ids,timing:{total:9000,answered:3000,sign:400,taps:ids.length}});
+  assert.equal(r.status,200);assert.equal(r.json.completed,true);assert.doesNotMatch(r.text,/audit|flags|timing/);          // nothing of it goes back to the fitter's phone
+  let rec=s.job('fast').customerSignoffs.fast_sign,flags=rec.audit.flags.join(' | ');
+  assert.match(flags,new RegExp('All '+ids.length+' checklist items were answered in 3 seconds'));assert.match(flags,/whole sign-off, from opening the screen to signing, took 9 seconds/);
+  assert.match(flags,/Signed in the name “A N Other”\. The job is for Zed Tester\./);assert.match(flags,/signature is only a small mark/);assert.equal(rec.copy.text,'sent');
+  /* the customer's own phone gets the copy straight away */
+  assert.equal(s.twilio.state.sent.length,1);const sms=s.twilio.state.sent[0];assert.equal(sms.to,'+447700900555');
+  assert.match(sms.body,/^Innovation Flooring: your fitting #T9 was signed off as finished at 9:00am on Tue 10 Nov 2026 in the name of A N Other\. Your copy: https:\/\/\S+\/signed-copy\/[A-Za-z0-9_-]{43} If you did not check and sign this yourself, call 01419525200\. No SMS replies\.$/);
+  const link=/https:\/\/\S+(\/signed-copy\/[A-Za-z0-9_-]{43})/.exec(sms.body)[1];
+  let pg=await s.req('GET',link);assert.equal(pg.status,200);assert.match(pg.headers.get('cache-control')||'',/no-store/);
+  assert.match(pg.text,/Your fitting was signed off as finished\./);assert.match(pg.text,/Name given:<\/b> A N Other/);assert.match(pg.text,/9:00am on Tue 10 Nov 2026/);assert.equal(pg.text.split('You confirmed: done').length-1,ids.length);assert.match(pg.text,/<polyline /);assert.match(pg.text,/Did you check and sign this yourself\?/);assert.match(pg.text,/0141 952 5200/);
+  assert.doesNotMatch(pg.text,/answered in|small mark|£|377/);                                           // no checks and no money on the customer's page
+  assert.equal((await s.req('GET','/signed-copy/'+'A'.repeat(43))).status,404);assert.equal((await s.req('GET','/signed-copy/nope')).status,404);
+  /* the thank-you email carries the same copy */
+  await s.app.commands.poll();const mail=s.mailbox.state.got.find(m=>/Thank you from Innovation Flooring Direct/.test(m.subject));assert.ok(mail,'thank-you email sent');
+  assert.match(mail.text,/Your signed copy\nSigned off at 9:00am on Tue 10 Nov 2026 in the name of A N Other\. You checked \d+ items with your fitter\.\nView your signed copy: https:\/\/\S+\/signed-copy\/[A-Za-z0-9_-]{43}\nIf you did not check and sign this yourself, call the shop on 0141 952 5200\./);
+  assert.match(mail.html,/VIEW YOUR SIGNED COPY/);assert.match(mail.html,/If you did not check and sign this yourself/);
+  const mailLink=/(\/signed-copy\/[A-Za-z0-9_-]{43})/.exec(mail.text)[1];assert.notEqual(mailLink,link);assert.equal((await s.req('GET',mailLink)).status,200);
+  /* the fitter's own page never carries the checks; the shop's record does */
+  const list=await s.req('GET','/api/appointments',undefined,fitter);assert.equal(list.status,200);assert.doesNotMatch(list.text,/small mark|answered in|"audit"|signed-copy/);
+  assert.match(JSON.stringify((await s.req('GET','/api/db/doc?path=jobs/fast',undefined,owner)).json),/small mark/);assert.equal((await s.req('GET','/api/db/doc?path=jobs/fast',undefined,fitter)).status,403);
+  /* 2. a sign-off done properly raises nothing */
+  mk('proper');s.clock.t+=3600000;
+  r=await sign({jobId:'proper',date:'2026-11-10',key:'proper_sign',outcome:'clear',name:'Mrs Z Tester',agreed:true,strokes:proper,confirmed:ids,timing:{total:185000,answered:70000,sign:4000,taps:ids.length+1}});
+  assert.equal(r.status,200);rec=s.job('proper').customerSignoffs.proper_sign;assert.deepEqual(rec.audit.flags,[]);assert.equal(rec.timing.answered,70000);assert.equal(rec.copy.text,'sent');assert.equal(s.twilio.state.sent.length,2);
+  /* 3. no mobile on the job: the shop is told the copy did not go; and a late-night sign-off is noted */
+  mk('nophone',{customer:{name:'Zed Tester',phone:'',email:'zed@example.test',address:'1 Test Street',postcode:'G81 1XP'}});s.clock.t=Date.parse('2026-11-10T22:30:00Z');
+  r=await sign({jobId:'nophone',date:'2026-11-10',key:'nophone_sign',outcome:'clear',name:'Zed Tester',agreed:true,strokes:proper,confirmed:ids,timing:{total:185000,answered:70000,sign:4000,taps:ids.length}});
+  assert.equal(r.status,200);rec=s.job('nophone').customerSignoffs.nophone_sign;assert.equal(rec.copy.text,'none');assert.match(rec.audit.flags.join(' | '),/No mobile number on the job, so the customer’s copy could not be texted\./);assert.match(rec.audit.flags.join(' | '),/Signed outside normal hours, at 22:30\./);assert.equal(s.twilio.state.sent.length,2);
+  /* 4. bad timing from the phone is dropped, not trusted */
+  mk('odd');s.clock.t=Date.parse('2026-11-10T10:00:00Z');
+  r=await sign({jobId:'odd',date:'2026-11-10',key:'odd_sign',outcome:'clear',name:'Zed Tester',agreed:true,strokes:proper,confirmed:ids,timing:{total:'fast',answered:-5,sign:1e12,taps:null}});
+  assert.equal(r.status,200);rec=s.job('odd').customerSignoffs.odd_sign;assert.deepEqual(rec.timing,{total:null,answered:null,sign:21600000,taps:null});assert.deepEqual(rec.audit.flags,[]);
+  /* 5. messages still in test mode: the copy is held, and that alone is not treated as suspicious */
+  s.app.store.setDoc(docPath('settings/main'),{msgs:{testOnly:true,allow:[]}});mk('held');
+  r=await sign({jobId:'held',date:'2026-11-10',key:'held_sign',outcome:'clear',name:'Zed Tester',agreed:true,strokes:proper,confirmed:ids,timing:{total:185000,answered:70000,sign:4000,taps:ids.length}});
+  assert.equal(r.status,200);rec=s.job('held').customerSignoffs.held_sign;assert.equal(rec.copy.text,'test');assert.deepEqual(rec.audit.flags,[]);
  }finally{s.stop();}
 });

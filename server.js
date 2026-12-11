@@ -115,7 +115,8 @@ function create(opts){
   function broadcast(coll){ const msg = 'event: change\ndata: ' + JSON.stringify({coll:coll}) + '\n\n'; listeners.forEach(r => { try { r.write(msg); } catch (e) {} }); }
   const quoteAcceptance=require('./lib/quote-acceptance').make({st,L,now,broadcast,baseUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com'});
   const feedback=require('./lib/fitter-feedback').make({st,now,broadcast,baseUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com'});
-  const cmds = commands.make({st, L, texter, mailer, now, log, broadcast, quoteAcceptance, feedback, baseUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com', pollMs:opts.pollMs});
+  const signoffCopy=require('./lib/signoff-copy').make({st,now,baseUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com'});
+  const cmds = commands.make({st, L, texter, mailer, now, log, broadcast, quoteAcceptance, feedback, signoffCopy, baseUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com', pollMs:opts.pollMs});
   const salesLeads=require('./lib/sales-leads').make({st,L,now,broadcast});
   const operationsInbox=require('./lib/operations-inbox').make({st,env,now,broadcast,mailer,salesLeads,reader:opts.inboxReader});operationsInbox.start();
   const outstanding=require('./lib/retail-outstanding').make({st,L,cmds,mailer,now,broadcast});
@@ -124,7 +125,7 @@ function create(opts){
   const supplierMail=require('./lib/supplier-mail').make({st,L,env,now,broadcast,mailer});supplierMail.start();
   const fitterMessages=require('./lib/fitter-messages').make({st,users:()=>q.users.all(),now,broadcast});
   const performance=require('./lib/fitter-performance').make({st,users:()=>q.users.all(),now,mailer,broadcast});performance.start();
-  const appointments = require('./lib/appointments').make({st,cmds,users:()=>q.users.all(),now,L,broadcast});
+  const appointments = require('./lib/appointments').make({st,cmds,users:()=>q.users.all(),now,L,broadcast,copies:signoffCopy});
 
   const estimatorTools=require('./lib/estimator-tools').make({st,L,shop,now,broadcast,allowed:appointments.allowed,visitJob:appointments.visitJob,saveAsset:(id,type,buf,u,at)=>{fs.writeFileSync(path.join(dataDir,'assets',id),buf);q.addAsset.run(id,type,buf.length,u.id,at);}});
   /* ---------- sign-in by texted code ---------- */
@@ -248,6 +249,12 @@ function create(opts){
     const trial=authUser?.role==='owner'&&/(?:^|;\s*)ifd_trial=1(?:;|$)/.test(req.headers.cookie||'');
     const user=trial?{...authUser,id:'trial_'+authUser.id,name:authUser.name+' - fitter trial',role:'fitter',trial:true}:authUser, shopUser=user&&SHOP_ROLES.includes(user.role);
     if(p.startsWith('/floor-plan/')&&req.method==='GET'){res.setHeader('referrer-policy','no-referrer');res.setHeader('cache-control','no-store');res.setHeader('x-robots-tag','noindex, nofollow');const html=require('./lib/customer-floor-plan').read(st,p.slice(12),now);return html?page(res,html):fail(res,404,'not_found','This floor plan link is not available. Please contact the shop.');}
+    if(p.startsWith('/signed-copy/')){
+      res.setHeader('referrer-policy','no-referrer');res.setHeader('cache-control','no-store');res.setHeader('x-robots-tag','noindex, nofollow');
+      if(req.method!=='GET')return fail(res,405,'method','Method not allowed.');
+      try{return page(res,signoffCopy.page(p.slice(13)));}
+      catch(e){return page(res,'<html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:18px/1.6 Arial;max-width:600px;margin:40px auto;padding:24px"><h1>Innovation Flooring Direct</h1><p>'+require('./lib/quote-email').esc(e.message||'Please contact the shop.')+'</p></body></html>',e.status||500);}
+    }
     if(p.startsWith('/feedback/')){
       res.setHeader('referrer-policy','no-referrer');res.setHeader('cache-control','no-store');
       const token=p.slice(10);

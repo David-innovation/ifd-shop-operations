@@ -57,12 +57,13 @@ function addSignoff(card,j){
   name.autocomplete='name';name.placeholder='Your full name';name.maxLength=100;name.setAttribute('aria-label','Customer name');
   message.className='customer-sign-message';canvas.width=900;canvas.height=420;canvas.setAttribute('aria-label','Customer finger signature');canvas.style.touchAction='none';
   clear.className='customer-sign-clear';save.className='customer-sign-save';result.setAttribute('role','status');
-  let strokes=[],active=null,saving=false;const ctx=canvas.getContext('2d');ctx.strokeStyle='#171717';ctx.lineWidth=3;ctx.lineCap='round';
+  let strokes=[],active=null,saving=false;const ctx=canvas.getContext('2d');
+  const opened=performance.now();let firstAns=0,lastAns=0,taps=0,sigStart=0,sigEnd=0;const tapped=()=>{const n=performance.now();taps++;if(!firstAns)firstAns=n;lastAns=n;};ctx.strokeStyle='#171717';ctx.lineWidth=3;ctx.lineCap='round';
   const point=e=>{const r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))];};
-  canvas.onpointerdown=e=>{if(saving)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);active=[point(e)];};
+  canvas.onpointerdown=e=>{if(saving)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);active=[point(e)];if(!sigStart)sigStart=performance.now();};
   canvas.onpointermove=e=>{if(!active||saving)return;const a=active.at(-1),b=point(e);if(active.length>=2000)return;active.push(b);ctx.beginPath();ctx.moveTo(a[0]*900,a[1]*420);ctx.lineTo(b[0]*900,b[1]*420);ctx.stroke();};
-  const end=()=>{if(active?.length>1)strokes.push(active);active=null;};canvas.onpointerup=end;canvas.onpointercancel=end;
-  clear.onclick=()=>{if(saving)return;strokes=[];active=null;ctx.clearRect(0,0,900,420);};
+  const end=()=>{if(active?.length>1){strokes.push(active);sigEnd=performance.now();}active=null;};canvas.onpointerup=end;canvas.onpointercancel=end;
+  clear.onclick=()=>{if(saving)return;strokes=[];active=null;sigStart=sigEnd=0;ctx.clearRect(0,0,900,420);};
   const signature=el('div'),signatureHead=el('div');signature.className='customer-sign-pad';signatureHead.className='customer-sign-pad-head';signatureHead.append(el('span','Your signature'),clear);signature.append(signatureHead,canvas,el('small','Sign here with your finger'));
   main.append(title,message);if(note){const notes=el('p',note);notes.className='customer-sign-note';main.append(notes);}
   const signArea=el('div');signArea.append(label('Customer name',name),signature,save);
@@ -75,7 +76,7 @@ function addSignoff(card,j){
     signArea.hidden=!all;left.textContent=all?'':checks.filter(c=>!answers[c.id]).length+' still to check';};
    for(const c of checks){const na=c.state==='na',row=el('div'),text=el('p',c.label+(na?'. Your fitter says this does not apply: '+(c.note||'no reason given'):'')),btns=el('div'),yes=el('button',na?'Agreed':'Yes, done'),no=el('button',na?'Not agreed':'Not done');
     row.className='customer-check-row';btns.className='customer-check-btns';yes.className='customer-check-yes';no.className='customer-check-no';yes.setAttribute('aria-pressed','false');no.setAttribute('aria-pressed','false');
-    yes.onclick=()=>{if(saving)return;answers[c.id]='yes';yes.setAttribute('aria-pressed','true');no.setAttribute('aria-pressed','false');refresh();};no.onclick=()=>{if(saving)return;answers[c.id]='no';no.setAttribute('aria-pressed','true');yes.setAttribute('aria-pressed','false');refresh();};
+    yes.onclick=()=>{if(saving)return;tapped();answers[c.id]='yes';yes.setAttribute('aria-pressed','true');no.setAttribute('aria-pressed','false');refresh();};no.onclick=()=>{if(saving)return;tapped();answers[c.id]='no';no.setAttribute('aria-pressed','true');yes.setAttribute('aria-pressed','false');refresh();};
     btns.append(yes,no);row.append(text,btns);list.append(row);}
    list.append(left,warn);main.append(list);refresh();
   }
@@ -92,7 +93,7 @@ function addSignoff(card,j){
   const key=crypto.randomUUID();save.onclick=async()=>{
    if(saving)return;end();if(!name.value.trim()){result.textContent='Please enter your name.';name.focus();return;}if(!strokes.length){result.textContent='Please add your signature.';return;}
    saving=true;save.disabled=clear.disabled=back.disabled=true;name.disabled=true;result.textContent='Saving your confirmation…';
-   try{const r=await api('/api/appointments/signoff',{jobId:j.id,date:j.date,key,outcome:mode,note:mode==='issues'&&!note?'Customer says not finished: '+said('no').map(c=>c.label).join('; '):note,name:name.value,agreed:true,strokes,reason:'',confirmed:said('yes').map(c=>c.id),failed:said('no').map(c=>c.id)});main.replaceChildren(el('h2',r.completed?'Thank you.':'Do not pay the fitter.'),el('p',r.completed?'Your completed fitting has been signed off. Thank you for choosing Innovation Flooring Direct.':'Your fitter must now agree a return visit with you and book it in their diary before leaving. Under no circumstances pay the fitting charge until the fitter has been back and the job is 100% complete.'+(r.notice&&r.notice.sent?' We have sent you this in writing as well.':'')));const done=el('button','Return to fitter');done.className='customer-sign-save';done.onclick=()=>{dialog.close();load();};main.append(done);ready.disabled=issue.disabled=unavailable.disabled=true;saving=false;back.disabled=false;back.onclick=done.onclick;}
+   try{const r=await api('/api/appointments/signoff',{jobId:j.id,date:j.date,key,outcome:mode,note:mode==='issues'&&!note?'Customer says not finished: '+said('no').map(c=>c.label).join('; '):note,name:name.value,agreed:true,strokes,reason:'',confirmed:said('yes').map(c=>c.id),failed:said('no').map(c=>c.id),timing:{total:performance.now()-opened,answered:taps?lastAns-firstAns:null,sign:sigEnd>sigStart?sigEnd-sigStart:null,taps}});main.replaceChildren(el('h2',r.completed?'Thank you.':'Do not pay the fitter.'),el('p',r.completed?'Your completed fitting has been signed off. Thank you for choosing Innovation Flooring Direct.':'Your fitter must now agree a return visit with you and book it in their diary before leaving. Under no circumstances pay the fitting charge until the fitter has been back and the job is 100% complete.'+(r.notice&&r.notice.sent?' We have sent you this in writing as well.':'')));const done=el('button','Return to fitter');done.className='customer-sign-save';done.onclick=()=>{dialog.close();load();};main.append(done);ready.disabled=issue.disabled=unavailable.disabled=true;saving=false;back.disabled=false;back.onclick=done.onclick;}
    catch(e){result.textContent=e.message;saving=false;save.disabled=clear.disabled=back.disabled=false;name.disabled=false;}
   };
   dialog.showModal();back.focus();
