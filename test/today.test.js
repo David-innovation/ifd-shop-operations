@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'../app/ifd-shop-operations.html'),'utf8');
 /* The start screen: four big buttons, one Needs doing list, and a full list that keeps every section and its buttons. */
-function screen(role,busy=18){
+function screen(role,busy=18,tweak){
  class N{constructor(tag,p={},kids=[]){this.tag=tag;this.p=p;this.kids=kids.flat(Infinity).filter(Boolean);}replaceChildren(...kids){this.kids=kids.flat(Infinity).filter(Boolean);}querySelector(){return {scrollIntoView(){}};}}
  const h=(t,p,...kids)=>new N(t,p||{},kids),row=j=>h('row',{id:j.id||j.job?.id});
  const job=(id,extra={})=>({id,status:'open',customer:{name:id},...extra});
@@ -12,6 +12,7 @@ function screen(role,busy=18){
  for(const key of ['priceRow','quotedRow','confirmRow','failedRow','actRow','inboxRow','jobRow','checkRow','orderRow','onOrderRow','cutRow','taskRow','ringRow'])box[key]=row;
  moved.fitterWork={events:{move1:{byRole:'fitter',byName:'Trial fitter',from:'2026-11-10',date:'2026-11-13',slot:'8-10am',reason:'Customer requested a change'}}};
  const source=html.slice(html.indexOf('function fitterMoves(){'),html.indexOf('/* Catalogue: Shopify remains'));
+ if(tweak)tweak(box,S,called);
  vm.runInNewContext(source,box);const view=box.VIEWS.today();view.refresh();
  const root=view.nodes[0],walk=n=>[n,...(n.kids||[]).filter(x=>typeof x==='object').flatMap(walk)],find=fn=>walk(root).filter(fn);
  return {view,find,called,asked,has:id=>find(n=>n.p?.id===id).length>0,button:text=>find(n=>n.tag==='button'&&(typeof text==='string'?n.p.text===text:text.test(n.p.text||n.p['aria-label']||'')))[0],todoRow:name=>find(n=>n.p?.class==='dz-row'&&walk(n).some(k=>k.p?.text===name))[0]};
@@ -46,3 +47,21 @@ test('Time slots are the fitter’s and the estimator’s: the shop is not asked
  assert.equal(shop.find(n=>n.tag==='input').length,0,'the owner’s strip is the owner’s');assert.equal(shop.find(n=>n.p?.class==='dz-owner').length,0);
 });
 test('all embedded scripts parse',()=>{for(const m of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))new vm.Script(m[1]);});
+
+test('Start screen: stock for customers’ jobs shows what is still to come, worst first, and what arrived with its bay',()=>{
+ const R=require('../lib/rules').load(html),line=(extra)=>({l1:{n:1,title:'Oak laminate',unit:'packs',qty:8,hold:'supplier',state:'ordered',...extra}});
+ const j=(id,name,lines)=>({id,ref:'M-'+id.toUpperCase(),status:'open',customer:{name},lines});
+ const jobs=[j('soon','Mrs Soon',line({supplier:'Acme',due:'2026-11-13',deliveryId:'p2'})),j('late','Mr Late',line({supplier:'Acme',due:'2026-11-09',deliveryId:'p1'})),j('none','Ms Unordered',line({})),
+  j('part','Mrs Part',line({supplier:'Acme',due:'2026-11-20',deliveryId:'p3',state:'part',rx:{r1:{qty:5,bay:'W4-01',put:true,at:'2026-11-10T09:00:00Z'}}})),j('done','Mr Done',line({state:'allocated',bay:'W4-02',hold:'reserved',rx:{r1:{qty:8,bay:'W4-02',put:true}}})),j('zz','ZZ TEST sample',line({}))];
+ const s=screen('shop',2,(box,S,called)=>{Object.assign(box.L,{supplierMissing:R.supplierMissing,supplyOf:R.supplyOf,validISO:R.validISO,fmtQty:R.fmtQty,dLines:R.dLines,dRecs:R.dRecs,isFinalBay:R.isFinalBay,addDays:R.addDays});
+  const all=box.openJobs();box.openJobs=()=>[...all,...jobs];S.jobs=new Map(jobs.map(x=>[x.id,x]));box.whenText=x=>String(x).slice(0,10);box.openDelivery=id=>called.push('delivery:'+id);
+  S.deliveries=new Map([['p3',{id:'p3',status:'open',lines:{a1:{n:1,title:'Oak laminate',unit:'packs',qty:8,jobId:'part',recs:{r1:{qty:5,bay:'W4-01',put:true,at:'2026-11-10T09:00:00Z',shop:'ok'}}},a2:{n:2,title:'Shop stock',unit:'packs',qty:9,jobId:'',recs:{r1:{qty:9,bay:'W4-03',at:'2026-11-10T09:00:00Z',shop:'ok'}}}}}],
+   ['p4',{id:'p4',status:'closed',lines:{a1:{n:1,title:'Grey carpet',unit:'m',qty:120,jobId:'done',recs:{old:{qty:60,bay:'W8-01',put:true,at:'2026-10-01T09:00:00Z',shop:'ok'},gi:{qty:40,bay:'GOODS-IN',at:'2026-11-11T08:00:00Z',shop:'ok'},stuck:{qty:20,bay:'W8-01',put:true,at:'2026-11-11T09:00:00Z',shop:'pending'}}}}}]]);});
+ const words=n=>typeof n==='string'?[n]:[n.p?.text,...(n.kids||[]).flatMap(words)].filter(Boolean),box=id=>s.find(n=>n.p?.id===id)[0],rows=id=>box(id).kids.filter(k=>k.p?.class==='dz-row').map(k=>words(k).slice(0,3).join(' | '));
+ assert.ok(s.has('stockPanel'),'shop staff see it too');assert.equal(words(box('stockWaiting'))[0],'Still to come · 4');
+ assert.deepEqual(rows('stockWaiting'),['Not ordered | Oak laminate | 8 packs still to come for Ms Unordered, M-NONE','Late | Oak laminate | 8 packs still to come for Mr Late, M-LATE · Acme · was due 2026-11-09','Due 2026-11-13 | Oak laminate | 8 packs still to come for Mrs Soon, M-SOON · Acme','Due 2026-11-20 | Oak laminate | 3 packs still to come for Mrs Part, M-PART · Acme']);
+ assert.equal(words(box('stockArrived'))[0],'Arrived in the last week · 3','older arrivals and shop stock stay out');
+ assert.deepEqual(rows('stockArrived'),['Shop to finish | Grey carpet | 2.0 m for Mr Done, M-DONE · 2026-11-11 · stock figure not confirmed','GOODS-IN | Grey carpet | 4.0 m for Mr Done, M-DONE · 2026-11-11 · not put away yet','Bay W4-01 | Oak laminate | 5 packs for Mrs Part, M-PART · 2026-11-10']);
+ box('stockWaiting').kids.filter(k=>k.p?.class==='dz-row')[1].p.onclick();box('stockArrived').kids.filter(k=>k.p?.class==='dz-row')[2].p.onclick();s.button('Open deliveries').p.onclick();assert.deepEqual(s.called.splice(0),['late','delivery:p3','deliveries']);
+ const quiet=screen('shop',2);assert.ok(words(quiet.find(n=>n.p?.id==='stockWaiting')[0]).includes('Nothing outstanding. Every job has its stock.'));
+});

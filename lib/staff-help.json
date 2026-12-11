@@ -12,12 +12,13 @@
   },
   {
     "title": "The start screen and finding a returning customer",
-    "tags": "today dashboard home start find customer search quote returning needs doing diary",
+    "tags": "today dashboard home start find customer search quote returning needs doing diary stock outstanding arrived waiting",
     "steps": [
       "The start screen has four buttons: New quote, Book a measure, Find stock and Find a customer. On every other page the same jobs are on the buttons along the top.",
       "Needs doing is one list with the most urgent job first. Each job shows once, under the first thing it needs. Press a row to open the job.",
       "Press Show all for the full list. That is where the buttons are, such as Price it, Send it, Ring them, Make job and Mark reviewed.",
       "In the diary shows today and tomorrow. Press Open diary for the rest of the week.",
+      "Stock for customers’ jobs shows what is still to come, with not ordered and late ones first, and what has arrived in the last week with the bay it is in. Press a row to open the job or the delivery.",
       "Find a customer searches every quote and job ever saved, whether it is open, finished or cancelled. Type a name, mobile number, postcode, quote number or the floor they were quoted for. Words can go in any order.",
       "A quote can only be found later if it was saved. Take a name and a mobile number on every quote and save it before the customer leaves, even when they are only thinking about it."
     ]
@@ -132,9 +133,12 @@
   },
   {
     "title": "Stock, supplier orders and warehouse handover",
-    "tags": "cut picking delivery supplier reference allocation bay shortage stock",
+    "tags": "cut picking delivery supplier reference allocation bay shortage stock warehouse receive delivery book in bay",
     "steps": [
       "Use the existing job and its approved material list. Check stock reservation, availability, location and any hold before releasing work.",
+      "Stock ordered in for a customer shows at the top of the warehouse page, Receive a delivery, under For a customer’s job, as soon as the shop has put it on a supplier order with a date. When it comes off the van the warehouse taps it, enters how many arrived and the bay it went into, then checks and confirms. Part deliveries are fine: the rest stays on the list.",
+      "Booking it in puts the bay on the job, and the fitter sees the same bay on his job sheet. Stock left in GOODS-IN counts as arrived but the job is not ready until it is put in a proper bay. If the page says the stock figure was not updated, tell the shop: they finish that receipt in Deliveries and nobody books it in twice.",
+      "Shop stock that is not for a customer is booked in lower down the same page: 1 Delivery note, 2 Choose the product, 3 What arrived and which bay, 4 Check and confirm. Each line of the delivery note is booked once.",
       "For ordered materials, prepare the supplier order using the correct product identity and job/order reference. Review the recipient and quantities before sending.",
       "Supplier replies that match an order may update its status. Ambiguous replies need shop review. An order acknowledgement is not proof that stock has arrived.",
       "On receipt, find the order/job by reference, check quantities and damage, and record the stock location and allocation. Resolve shortages before marking the job ready.",

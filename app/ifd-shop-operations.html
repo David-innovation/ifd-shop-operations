@@ -2907,7 +2907,7 @@ function findCustomerDialog(){
 function fitterMoves(){return jobsArr().flatMap(j=>[...Object.entries(j.fitterWork?.events||{}).filter(([,e])=>e.byRole==='fitter'&&!e.reviewed).map(([id,e])=>({job:j,id,e})),...Object.entries(j.visitMoves||{}).filter(([,e])=>e.byRole==='estimator'&&!e.reviewed).map(([id,e])=>({job:j,id,e,visit:true}))]);}
 VIEWS.today = function(){
   function acceptanceEmailProblem(j){return Object.entries(j.acceptanceNotifications||{}).filter(([id,n])=>n.issue&&!j.msgs?.['m'+id]).map(([,n])=>n.issue).join(' ');}
-  const body=h('div',{class:'simple-today ft-board'});let selected='';
+  const body=h('div',{class:'simple-today ft-board'});let selected='',stockAll=false;
   function draw(){
     const t=L.todayISO(),isTest=j=>j.test===true||/\bZZ[ -]?TEST\b/i.test((j.customer||{}).name||'')||/^ZZ[- ]/i.test(j.ref||j.id||''), visible=j=>S.ui.showTestJobs||!isTest(j),filter=xs=>xs.filter(visible),open=filter(openJobs());
     const price=filter(toPriceJobs()),quotes=filter(quotedJobs()),unsent=quotes.filter(j=>L.quoteWait(j,t).state==='unsent'),waiting=quotes.filter(j=>L.quoteWait(j,t).state!=='unsent'),chase=waiting.filter(j=>L.quoteWait(j,t).state!=='waiting');
@@ -2965,6 +2965,19 @@ VIEWS.today = function(){
     const credit=owner&&textCreditCache&&textCreditCache.state==='ok'?h('small',{text:'Text credit '+textCreditCache.currency+' '+Number(textCreditCache.balance).toFixed(2)}):null;
     const ownerStrip=owner?h('div',{class:'dz-owner'},h('b',{text:'Owner'}),h('a',{href:'/owner-overview',text:'Overview'}),h('a',{href:'/backups',text:'Backups'}),h('a',{href:'/shop-password',text:'Shop password'}),h('a',{href:'/measure-approvals',text:'Measure approvals'}),h('a',{href:'/appointments',text:'Fitter trial'}),credit,h('label',{},h('input',{type:'checkbox',checked:!!S.ui.showTestJobs,onchange:e=>{S.ui.showTestJobs=e.target.checked;draw();}}),' Show test jobs')):null;
     const approval=travelApprovalPanel(true);
+    /* stock for customers' jobs: what is still to come (not ordered yet first, then late, then by the day it is due) and
+       what has come in over the last week, with the bay it went into */
+    const waitingStock=open.flatMap(j=>L.supplierMissing(j).map(l=>{const ordered=L.validISO(l.due)&&!!(l.supplier||l.deliveryId);return {j,l,ordered,late:ordered&&l.due<t,left:L.supplyOf(l).outstanding};}))
+      .sort((a,b)=>(a.ordered?1:0)-(b.ordered?1:0)||String(a.l.due||'').localeCompare(String(b.l.due||''))||String(a.j.date||'9999').localeCompare(String(b.j.date||'9999')));
+    const weekAgo=L.addDays(t,-7),arrivedStock=Array.from((S.deliveries||new Map()).values()).flatMap(d=>L.dLines(d).filter(l=>l.jobId).flatMap(l=>L.dRecs(l).filter(r=>Number(r.qty)>0&&String(r.at).slice(0,10)>=weekAgo).map(r=>({d,l,r,j:S.jobs?S.jobs.get(l.jobId):null}))))
+      .filter(x=>x.j&&visible(x.j)).sort((a,b)=>String(b.r.at).localeCompare(String(a.r.at)));
+    const stockRow=(tag,tone,title,sub,fn)=>h('button',{type:'button',class:'dz-row',onclick:fn},h('span',{class:'tc-tag '+tone,text:tag}),h('span',{class:'dz-who'},h('b',{text:title}),h('small',{text:sub})),h('i',{text:'›'}));
+    const waitRow=x=>stockRow(!x.ordered?'Not ordered':x.late?'Late':'Due '+L.fmtDay(x.l.due),!x.ordered||x.late?'red':'blue',x.l.title,L.fmtQty(x.left,x.l.unit)+' still to come for '+who(x.j)+(x.ordered&&x.l.supplier?' · '+x.l.supplier:'')+(x.late?' · was due '+L.fmtDay(x.l.due):'')+(x.j.diary&&L.validISO(x.j.date)?' · fitting '+L.fmtDay(x.j.date):''),()=>openSheet(x.j.id));
+    const cameRow=x=>{const stuckShop=x.r.shop&&x.r.shop!=='ok'&&x.r.shop!=='skip';return stockRow(stuckShop?'Shop to finish':L.isFinalBay(x.r.bay)?'Bay '+x.r.bay:'GOODS-IN',stuckShop?'red':L.isFinalBay(x.r.bay)?'green':'amber',x.l.title,L.fmtQty(x.r.qty,x.l.unit)+' for '+who(x.j)+' · '+whenText(x.r.at)+(stuckShop?' · stock figure not confirmed':L.isFinalBay(x.r.bay)?'':' · not put away yet'),()=>openDelivery(x.d.id));};
+    const stockPanel=h('section',{class:'ft-stock',id:'stockPanel'},h('div',{class:'ft-ph'},h('h2',{text:'Stock for customers’ jobs'}),btn('Open deliveries',()=>go('deliveries'),'sm ft-line')),
+      h('div',{class:'ft-stock-cols'},
+        h('div',{id:'stockWaiting'},h('h3',{},'Still to come · '+waitingStock.length),waitingStock.length?waitingStock.slice(0,stockAll?200:5).map(waitRow):h('p',{class:'tc-none',text:'Nothing outstanding. Every job has its stock.'}),waitingStock.length>5?btn(stockAll?'Show fewer':'Show all '+waitingStock.length+' still to come',()=>{stockAll=!stockAll;draw();},'sm ft-line'):null),
+        h('div',{id:'stockArrived'},h('h3',{},'Arrived in the last week · '+arrivedStock.length),arrivedStock.length?arrivedStock.slice(0,5).map(cameRow):h('p',{class:'tc-none',text:'Nothing booked in for a customer this week.'}))));
     body.replaceChildren();add(body,[h('div',{class:'ft-hero'},banners(),
         h('div',{class:'head'},h('div',{},h('p',{class:'ft-date',text:long}),h('h1',{text:'What do you need?'}))),approval?h('div',{class:'ft-links'},approval):null,
         h('div',{class:'dz-tiles'},tile('t-red','New quote','Customer in the shop',()=>saleDialog()),tile('t-amber','Book a measure','Send the estimator out',()=>measureDialog()),tile('t-teal','Find stock','What we have and where it is',()=>stockSearchPage()),tile('t-blue','Find a customer','Every quote and job on record',()=>findCustomerDialog()))),
@@ -2973,7 +2986,7 @@ VIEWS.today = function(){
           todo.length?todo.slice(0,6).map(trow):h('p',{class:'tc-none',text:'Nothing waiting. All done.'}),
           todo.length?btn(selected==='all'?'Close the full list':'Show all '+todo.length,()=>{if(selected==='all'){selected='';draw();}else select('all');},'sm ft-line'):null),
         h('section',{class:'ft-shop dz-diary'},h('h2',{text:'In the diary'}),dayList(t,'Today'),dayList(L.addDays(t,1),'Tomorrow'),btn('Open diary',()=>go('diary'),'ft-ghost'),quiet.length?h('div',{class:'dz-quiet'},quiet):null)),
-      workList,ownerStrip]);
+      stockPanel,workList,ownerStrip]);
   }
   return {nodes:[body],refresh:draw};
 };
@@ -3077,7 +3090,7 @@ function catalogueQuote(p,v){
  const category=h('select',{class:'in','aria-label':'Floor category room '+(i+1),disabled:!!r.stair||!!r.carpetOnly,onchange:e=>{searchState.category=e.target.value;search(false);}},[['','All flooring'],['laminate','Laminate'],['carpet','Carpet'],['engineered','Engineered wood'],['vinyl','Vinyl / LVT / SPC']].map(([value,text])=>h('option',{value,text,selected:searchState.category===value})));
  const more=btn('Load more catalogue products',()=>search(true),'sm');more.hidden=true;
  const priceText=(pr,vr)=>{const g=catalogueGoods(pr,vr);return (g.ppm?L.money(g.ppm)+' / m²':g.cov&&g.pack?L.money(g.pack/g.cov)+' / m²':'Price needs checking')+(g.pack?' · '+L.money(g.pack)+' / pack':'')+(g.cov?' · '+g.cov+' m² per pack':'');};
- const option=(pr,vr)=>{const roll=L.isRoll(vr,pr),floor=(roll||/laminate|carpet|wood|vinyl|lvt|spc/i.test(pr.title+' '+pr.productType))&&!/accessor|underlay|beading|gripper|door.?bar|adhesive|glue|scotia/i.test(pr.title+' '+pr.productType);if(pr.status!=='ACTIVE'||/sample/i.test(pr.title+' '+vr.title)||!floor||((r.stair||r.carpetOnly)&&(!roll||!/carpet/i.test(pr.title+' '+pr.productType))))return null;const g=catalogueGoods(pr,vr);return h('div',{class:'tight result tone-'+toneOf(pr)},btn('Use '+variantTitle(pr,vr)+' · '+L.money(g.ppm||g.pack)+(g.ppm?' / m²':' / pack'),()=>chooseProduct(r,pr,vr),'sm'));};
+ const option=(pr,vr)=>{const roll=L.isRoll(vr,pr),floor=(roll||/laminate|carpet|wood|vinyl|lvt|spc/i.test(pr.title+' '+pr.productType))&&!/accessor|underlay|beading|gripper|door.?bar|adhesive|glue|scotia/i.test(pr.title+' '+pr.productType);if(pr.status!=='ACTIVE'||(!S.ui.showTestJobs&&/\bZZ[ -]?TEST\b/i.test(pr.title||''))||/sample/i.test(pr.title+' '+vr.title)||!floor||((r.stair||r.carpetOnly)&&(!roll||!/carpet/i.test(pr.title+' '+pr.productType))))return null;const g=catalogueGoods(pr,vr);return h('div',{class:'tight result tone-'+toneOf(pr)},btn('Use '+variantTitle(pr,vr)+' · '+L.money(g.ppm||g.pack)+(g.ppm?' / m²':' / pack'),()=>chooseProduct(r,pr,vr),'sm'));};
  async function search(append=false){clearTimeout(searchTimer);const req=++request;shownLimit=append?shownLimit+8:8;status.textContent='Searching products and colours…';more.hidden=true;
  try{const all=await roomCatalogue();if(req!==request)return;results.replaceChildren();const words=searchState.q.toLowerCase().trim().split(/\s+/).filter(Boolean);let count=0,total=0;
  for(const pr of catalogueSearchRank(all,searchState.q)){if(searchState.category&&!r.carpetOnly&&!r.stair&&!String(pr.title+' '+pr.productType).toLowerCase().includes(searchState.category))continue;
@@ -4974,7 +4987,7 @@ function supplierRangeRows(){ if (!S.ui.supplierRanges) S.ui.supplierRanges = fe
 function floorPicker(id, label, onPick){
   const input = h('input', {class:'in floor-in', id:id, type:'search', autocomplete:'off', placeholder:'Start typing the range, colour or code', 'aria-label':label}), res = h('div', {class:'floor-results'}), note = h('p', {class:'small muted', role:'status'});
   let seq = 0, timer = null;
-  const isFloor = (pr, vr) => pr.status === 'ACTIVE' && !/sample/i.test(pr.title + ' ' + (vr.title || '')) && !/accessor|underlay|beading|gripper|door.?bar|adhesive|glue|scotia/i.test(pr.title + ' ' + (pr.productType || ''));
+  const isFloor = (pr, vr) => pr.status === 'ACTIVE' && (S.ui.showTestJobs || !/\bZZ[ -]?TEST\b/i.test(pr.title || '')) && !/sample/i.test(pr.title + ' ' + (vr.title || '')) && !/accessor|underlay|beading|gripper|door.?bar|adhesive|glue|scotia/i.test(pr.title + ' ' + (pr.productType || ''));
   const kindOf = pr => { const x = ((pr.productType || '') + ' ' + (pr.title || '')).toLowerCase(); return /vinyl|lvt|spc/.test(x) ? ['Vinyl / LVT', 'vinyl'] : /laminate/.test(x) ? ['Laminate', 'laminate'] : /wood|engineered/.test(x) ? ['Wood', 'wood'] : /carpet/.test(x) ? ['Carpet', 'carpet'] : ['Floor', 'other']; };
   const rowOf = (title, tag, tone, fn) => h('button', {type:'button', class:'floor-row tone-' + tone, onclick:fn}, h('span', {class:'floor-name', text:title}), h('span', {class:'ftag', text:tag}));
   const fromSearch = (pr, v) => ({title:variantTitle(pr, v), variantId:v.id, unit:L.unitFor(v, pr), w:Number(v.rollWidth && v.rollWidth.value) || 0,

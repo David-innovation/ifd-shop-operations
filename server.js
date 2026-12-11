@@ -30,7 +30,7 @@ function create(opts){
   /* the same rules the screens use, and the two ways a message can leave: the text service and the mail server */
   const L = rules.load(appBody);
   const texter = opts.texter || sms.make(env, fetchImpl, log), mailer = opts.mailer || mail.make(env, log);
-  const goodsIn=require('./lib/goods-in').make({st,shop,now,broadcast});
+  const goodsIn=require('./lib/goods-in').make({st,shop,now,broadcast,L});
   const clearance=require('./lib/clearance').make({st,localStock:shop,goodsIn,now,broadcast});
   const rollEnds=require('./lib/roll-ends').make({st,shop,now,broadcast});
   const trade=require('./lib/trade').make({dataDir,now,mailer});
@@ -466,6 +466,7 @@ function create(opts){
     if(p==='/api/goods-in'&&req.method==='GET')return send(res,200,goodsIn.list(user));
     if(p==='/api/goods-in/search'&&req.method==='GET')return send(res,200,await goodsIn.find(user,url.searchParams.get('q'),url.searchParams.get('after')));
     if(p==='/api/goods-in/receive'&&req.method==='POST')return send(res,200,await goodsIn.receive(user,await readJson(req)));
+    if(p==='/api/goods-in/receive-job'&&req.method==='POST')return send(res,200,await goodsIn.receiveForJob(user,await readJson(req)));
     /* everything below is the shop's own screens. A fitter or estimator is refused here, whatever their page asks for. */
     if (!shopUser) return fail(res, 403, 'forbidden', 'This sign-in cannot use the shop’s screens.');
     if(p==='/shop-password'&&req.method==='GET'){
