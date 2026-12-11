@@ -275,6 +275,7 @@
  .floor-row.tone-vinyl{border-left-color:#35c2b6}.floor-row.tone-vinyl .ftag{background:#35c2b6}
  .floor-row.tone-typed{border-left-color:#9aa3b5;border-style:dashed}.floor-row.tone-typed .ftag{background:#9aa3b5}
  .bticks{gap:4px 18px}
+ .bpicks{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:4px 14px;margin-top:10px;padding-top:8px;border-top:1px dashed #3a4152}
  .bbox>.subh{margin-top:14px}
  @media(max-width:600px){.barea-top{flex-wrap:wrap}.barea-top .in{flex-basis:60%}}
 }
