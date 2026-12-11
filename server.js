@@ -30,7 +30,7 @@ function create(opts){
   /* the same rules the screens use, and the two ways a message can leave: the text service and the mail server */
   const L = rules.load(appBody);
   const texter = opts.texter || sms.make(env, fetchImpl, log), mailer = opts.mailer || mail.make(env, log);
-  const goodsIn=require('./lib/goods-in').make({st,shop,now,broadcast});
+  const goodsIn=require('./lib/goods-in').make({st,shop,now,broadcast,L});
   const clearance=require('./lib/clearance').make({st,localStock:shop,goodsIn,now,broadcast});
   const rollEnds=require('./lib/roll-ends').make({st,shop,now,broadcast});
   const trade=require('./lib/trade').make({dataDir,now,mailer});
@@ -123,6 +123,8 @@ function create(opts){
   cmds.start();
   const textCredit=require('./lib/text-credit').make({st,texter,mailer,now,broadcast});textCredit.start();
   const supplierMail=require('./lib/supplier-mail').make({st,L,env,now,broadcast,mailer});supplierMail.start();
+  /* supplier orders make themselves when a sale leaves something to order in; three days out, missing stock raises a to-do */
+  const autoOrders=require('./lib/auto-orders').make({st,L,shop,now,broadcast,log});if(env.AUTO_ORDERS!=='off')autoOrders.start();
   const fitterMessages=require('./lib/fitter-messages').make({st,users:()=>q.users.all(),now,broadcast});
   const performance=require('./lib/fitter-performance').make({st,users:()=>q.users.all(),now,mailer,broadcast});performance.start();
   const appointments = require('./lib/appointments').make({st,cmds,users:()=>q.users.all(),now,L,broadcast,copies:signoffCopy});
@@ -183,7 +185,7 @@ function create(opts){
       const c = store.collPath(body.coll); if (!c || !body.data || typeof body.data !== 'object') return fail(res, 400, 'invalid_argument', 'Bad path.');
       if(c==='leads')return fail(res,403,'use_command','Use Sales leads.');
       if(c==='deliveries')supplierMail.guard(body.data);
-      const id = st.newId(), d = store.docPath(c + '/' + id); if(c==='jobs')cmds.guardJobWrite(d,body.data,true,user);st.setDoc(d, body.data); st.audit(user.id, 'add', d.path); broadcast(c); return send(res, 200, {id:id});
+      const id = st.newId(), d = store.docPath(c + '/' + id); if(c==='jobs')cmds.guardJobWrite(d,body.data,true,user);st.setDoc(d, body.data); st.audit(user.id, 'add', d.path); broadcast(c); if(c==='jobs')autoOrders.jobSaved(id); return send(res, 200, {id:id});
     }
     const d = store.docPath(body.path); if (!d) return fail(res, 400, 'invalid_argument', 'Bad path.');
     if(d.coll==='leads')return fail(res,403,'use_command','Use Sales leads to preserve contact history.');
@@ -195,10 +197,10 @@ function create(opts){
     /* money, messages and cutting have rules of their own, so these plain routes may not change them */
     if ((what === 'set' || what === 'update') && d.coll === 'jobs') cmds.guardJobWrite(d, body.data, what === 'set', user);
     if ((what === 'set' || what === 'update') && d.path === 'settings/main') cmds.guardSettings(d, body.data, what === 'set', user);
-    if (what === 'set'){ st.setDoc(d, body.data); cmds.reconcile(d); st.audit(user.id, 'set', d.path); broadcast(d.coll); return send(res, 200, {ok:true}); }
+    if (what === 'set'){ st.setDoc(d, body.data); cmds.reconcile(d); st.audit(user.id, 'set', d.path); broadcast(d.coll); if(d.coll==='jobs')autoOrders.jobSaved(d.id); return send(res, 200, {ok:true}); }
     if (what === 'update'){
       if (!st.updateDoc(d, body.data)) return fail(res, 404, 'invalid_argument', 'That record does not exist.');
-      cmds.reconcile(d); st.audit(user.id, 'update', d.path); broadcast(d.coll); return send(res, 200, {ok:true});
+      cmds.reconcile(d); st.audit(user.id, 'update', d.path); broadcast(d.coll); if(d.coll==='jobs')autoOrders.jobSaved(d.id); return send(res, 200, {ok:true});
     }
     fail(res, 404, 'not_found', 'Not found.');
   }
@@ -466,6 +468,7 @@ function create(opts){
     if(p==='/api/goods-in'&&req.method==='GET')return send(res,200,goodsIn.list(user));
     if(p==='/api/goods-in/search'&&req.method==='GET')return send(res,200,await goodsIn.find(user,url.searchParams.get('q'),url.searchParams.get('after')));
     if(p==='/api/goods-in/receive'&&req.method==='POST')return send(res,200,await goodsIn.receive(user,await readJson(req)));
+    if(p==='/api/goods-in/receive-job'&&req.method==='POST')return send(res,200,await goodsIn.receiveForJob(user,await readJson(req)));
     /* everything below is the shop's own screens. A fitter or estimator is refused here, whatever their page asks for. */
     if (!shopUser) return fail(res, 403, 'forbidden', 'This sign-in cannot use the shop’s screens.');
     if(p==='/shop-password'&&req.method==='GET'){
@@ -553,7 +556,7 @@ function create(opts){
   const backupBeat=setInterval(()=>backup.tick().catch(()=>{}),Number(env.BACKUP_CHECK_MS)||600000);backupBeat.unref();
   const costBeat=setInterval(()=>{try{financePrivacy.make({st,L,now}).refresh();}catch(e){log('Owner cost refresh failed');}},60000);costBeat.unref();
   const beat = setInterval(() => listeners.forEach(r => { try { r.write(': keep\n\n'); } catch (e) {} }), 25000); beat.unref();
-  return { server, store:st, backup, ensureUser, version:VERSION, rules:L, commands:cmds, dropLive(){ listeners.forEach(r => { try { r.end(); } catch (e) {} }); listeners.clear(); }, close(){ textCredit.stop();trade.close(); clearInterval(beat); clearInterval(backupBeat); clearInterval(costBeat); clearInterval(teamBeat); cmds.stop(); supplierMail.stop(); operationsInbox.stop(); performance.stop(); listeners.forEach(r => { try { r.end(); } catch (e) {} }); server.closeAllConnections && server.closeAllConnections(); server.close(); st.close(); },
+  return { server, store:st, backup, ensureUser, version:VERSION, rules:L, commands:cmds, autoOrders, supplierMail, dropLive(){ listeners.forEach(r => { try { r.end(); } catch (e) {} }); listeners.clear(); }, close(){ textCredit.stop();trade.close(); clearInterval(beat); clearInterval(backupBeat); clearInterval(costBeat); clearInterval(teamBeat); cmds.stop(); supplierMail.stop(); autoOrders.stop(); operationsInbox.stop(); performance.stop(); listeners.forEach(r => { try { r.end(); } catch (e) {} }); server.closeAllConnections && server.closeAllConnections(); server.close(); st.close(); },
     /* for the owner's tools and the tests */
     disableUser(id){ const u = q.userById.get(id); if (u){ q.setUser.run(u.name, u.role, 0, id); q.dropSessionsOf.run(id); } } };
 }
