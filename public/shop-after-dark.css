@@ -247,3 +247,34 @@
  @media(max-width:1100px){.ft-board .dz-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ft-board .ft-lower.dz-two{grid-template-columns:minmax(0,1fr)}}
  @media(max-width:700px){.ft-board .dz-tiles{gap:10px}.ft-board .dz-tile{min-height:84px;padding:12px 14px}.ft-board .dz-tile b{font-size:24px}.ft-board .dz-owner{margin-left:12px;margin-right:12px}.ft-board .dz-owner label{margin-left:0}}
 }
+
+/* Book a measure: one card per area, the floor found in one box, extras ticked per area */
+@media screen{
+ .bareas{display:flex;flex-direction:column;gap:12px}
+ .barea{border:1px solid #3a4152;border-left:6px solid #58a6ff;border-radius:12px;background:#1d212b;padding:12px 14px}
+ .barea:nth-child(4n+2){border-left-color:#35c2b6}.barea:nth-child(4n+3){border-left-color:#e8a93c}.barea:nth-child(4n+4){border-left-color:#ef5f7d}
+ .barea-top{display:flex;gap:10px;align-items:center}
+ .barea-top .num{flex:none;display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#58a6ff;color:#111;font-weight:800;font-size:17px}
+ .barea:nth-child(4n+2) .num{background:#35c2b6}.barea:nth-child(4n+3) .num{background:#e8a93c}.barea:nth-child(4n+4) .num{background:#ef5f7d}
+ .barea-top .in{flex:1;min-width:0;font-weight:700}
+ .barea .subh{margin:12px 0 6px}
+ .bfloor{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid #3a4152;border-left:5px solid #6cc56f;border-radius:10px;padding:10px 12px;background:#262b37}
+ .bfloor b{overflow-wrap:anywhere}
+ .bsame{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+ .btn.same{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:2px solid #6cc56f;min-height:52px}
+ .btn.same small{font-weight:500;color:var(--muted);max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .floor-in{font-size:17px;padding:12px}
+ .floor-results{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+ .floor-row{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;min-height:46px;padding:9px 12px;border:1px solid #3a4152;border-left:5px solid #8b97f5;border-radius:10px;background:#262b37;color:inherit;font:inherit;cursor:pointer}
+ .floor-row:hover,.floor-row:focus-visible{border-color:#58a6ff;outline:none}
+ .floor-row .floor-name{overflow-wrap:anywhere}
+ .floor-row .ftag{flex:none;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:3px 7px;border-radius:4px;background:#8b97f5;color:#111}
+ .floor-row.tone-carpet{border-left-color:#ef5f7d}.floor-row.tone-carpet .ftag{background:#ef5f7d}
+ .floor-row.tone-laminate{border-left-color:#e8a93c}.floor-row.tone-laminate .ftag{background:#e8a93c}
+ .floor-row.tone-wood{border-left-color:#d08a4e}.floor-row.tone-wood .ftag{background:#d08a4e}
+ .floor-row.tone-vinyl{border-left-color:#35c2b6}.floor-row.tone-vinyl .ftag{background:#35c2b6}
+ .floor-row.tone-typed{border-left-color:#9aa3b5;border-style:dashed}.floor-row.tone-typed .ftag{background:#9aa3b5}
+ .bticks{gap:4px 18px}
+ .bbox>.subh{margin-top:14px}
+ @media(max-width:600px){.barea-top{flex-wrap:wrap}.barea-top .in{flex-basis:60%}}
+}

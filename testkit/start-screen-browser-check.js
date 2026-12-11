@@ -79,6 +79,18 @@ const { chromium } = require(process.env.PLAYWRIGHT || '/opt/npm-tools/node_modu
   assert.equal(await staff.locator('#ringSec').count(), 0, 'the shop is not asked about time slots'); assert.doesNotMatch(await staff.locator('#workList').innerText(), /Time slots overdue/);
   await staff.getByRole('button', {name:/^Find a customer/}).click(); await staff.fill('#findCustomer', 'velvet'); assert.equal(await staff.locator('.finder-note').innerText(), '1 match');
 
+  /* time slots on the job itself: the shop can see where things stand, and is not asked to ring or send */
+  await staff.keyboard.press('Escape'); await staff.waitForFunction(() => document.querySelector('#modal').hidden);
+  await staff.evaluate(() => { location.hash = '#jobs'; }); await staff.locator('#view .row').filter({hasText:'Mrs Campbell'}).first().click();
+  await staff.waitForFunction(() => !document.querySelector('#sheet').hidden); await staff.waitForTimeout(300);
+  assert.equal(await staff.evaluate(() => document.querySelector('#modal').hidden), true, 'no "ring the customer" pop-up for the shop');
+  const staffSheet = await staff.locator('#sheet').innerText();
+  assert.match(staffSheet, /Arrival time\s*Not sent yet/i); assert.match(staffSheet, /Sonnie texts the customer their time slot before the visit\. The shop does not give arrival times\./);
+  assert.doesNotMatch(staffSheet, /Send time slot|Could not reach them|Ring the customer|Arrival time not confirmed/);
+  /* the owner can still step in */
+  await page.evaluate(() => { location.hash = '#jobs'; }); await page.locator('#view .row').filter({hasText:'Mrs Campbell'}).first().click();
+  await page.waitForFunction(() => !document.querySelector('#modal').hidden); assert.match(await modal.innerText(), /Arrival time not confirmed/);
+  await modal.getByRole('button', {name:'Not now', exact:true}).click(); assert.equal(await page.locator('#sheet').getByRole('button', {name:'Send time slot', exact:true}).count(), 1);
   assert.deepEqual(errors, [], 'no page errors');
-  await browser.close(); app.close(); fs.rmSync(dir, {recursive:true, force:true}); console.log('START SCREEN BROWSER CHECK: ALL PASS');
+  await browser.close(); app.close(); fs.rmSync(dir, {recursive:true, force:true}); console.log('START SCREEN BROWSER CHECK: ALL PASS (start screen, Find a customer, time slots off the shop sign-in)');
 })().catch(e => { console.error('FAILED:', e.stack || e.message); process.exit(1); });

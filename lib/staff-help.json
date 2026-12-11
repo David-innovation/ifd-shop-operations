@@ -39,7 +39,10 @@
     "title": "Book a measure and hand the job to the estimator",
     "tags": "measure estimator drawing photos room furniture uplift disposal subfloor configure",
     "steps": [
-      "Capture name, phone, email, full address and postcode, rooms and chosen products. Record access needs and customer promises clearly.",
+      "Capture name, phone, email, full address and postcode. Record access needs and customer promises clearly.",
+      "What is being measured is one card per area. Tap the area, or tap Other and type two rooms together, for example Living room & hall, when they are having the same floor.",
+      "Pick the floor in the one search box: start typing the range, colour or code and press the match. Supplier ranges come up in the same list and ask for the colour. If it is not listed, use what you typed. For the next area press Same as, or search a different floor.",
+      "Tick the extras for each area on its own, so the hall and stairs can have underlay and the bedrooms not. The usual extras are ticked for you when the floor is picked: take off what that area is not having. The estimator sees the underlay and gripper answers on each room and confirms them with the customer.",
       "Choose a visit using the estimator’s diary and postcode availability, then confirm the appointment. The estimator must send an arrival slot by noon the day before.",
       "The estimator records actual room dimensions, wall and doorway measurements, landing and stair layout, photos and room sketches, products and accessories. Add extra rooms to this same job.",
       "Record separately who clears furniture, who uplifts old flooring and who disposes of it. If old flooring prevents a subfloor inspection, record that explicitly; preparation may be needed at additional cost.",
@@ -144,9 +147,10 @@
     "tags": "sms text 12 noon day before 8 10 11 1 delay reminder reschedule",
     "steps": [
       "Fitters and estimators must send the customer a slot by 12 noon the day before their visit. Selecting a slot is not enough: press Send and check the result.",
+      "Shop staff do not give time slots. The job shows whether the customer has been told, and who sends it. If a customer asks when the fitter is coming and no slot has been sent, tell them the fitter will text them, and let the fitter know.",
       "The preset slots are 8–10, 10–12, 11–1, 1–3, 2–4 and 3–5. Use the prepared message rather than writing a fresh one.",
       "If delayed, use the delayed message with the new agreed slot. If moving a date, use Reschedule, check the diary and postcode suggestions, and record the reason. The shop is notified.",
-      "Overdue slot warnings appear for the worker and shop until the required notification is recorded. Investigate failed or uncertain sends rather than dismissing the warning.",
+      "Overdue slot warnings appear for the worker and for David until the slot is sent. Investigate failed or uncertain sends rather than dismissing the warning.",
       "Eligible fitting bookings receive an automatic reminder three days before fitting. Eligible estimator bookings receive theirs from 9am on the day before. These need a valid email address and current booking details.",
       "If a visit moves, update the actual booking rather than adding a note with a different date. Check the current confirmation and reminder status. Do not promise a morning arrival before a slot is agreed."
     ]

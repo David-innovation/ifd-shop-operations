@@ -1821,6 +1821,8 @@ window.IFDLogic = (function(){
   function lastFindings(job){ return preOf(job).filter(function(v){ return v.status === 'done'; }).sort(function(a, b){ return String(b.doneAt).localeCompare(String(a.doneAt)); })[0] || null; }
   function briefLine(job){
     var b = briefOf(job), out = [];
+    /* booked area by area: each with its own floor and its own extras */
+    if (b.rooms.some(function(r){ return Array.isArray(r.also); })) return b.rooms.map(function(r){ var c = r.want ? briefChoice(b, r.want) : null, x = (r.also || []).join(', ').toLowerCase(); return r.name + (c ? ': ' + c.title : '') + (x ? ' (' + x + ')' : ''); }).join('; ');
     if (b.rooms.length) out.push(b.rooms.map(function(r){ return r.name; }).join(', '));
     if (b.choices.length) out.push('chosen: ' + b.choices.map(function(c){ return c.title; }).join(', '));
     if (b.also.length) out.push('also to price: ' + b.also.join(', ').toLowerCase());
@@ -1941,7 +1943,7 @@ window.IFDLogic = (function(){
       else if (cst === 'changed') w.push({tone:'bad', text:'Needs reconfirmation: ' + confirmChanges(job).join(', ') + ' changed since the customer was told'});
       stockLines(job).forEach(function(l){ if (l.state === 'ordered' && validISO(l.due) && l.due < today) w.push({tone:'warn', text:'Supplier delivery overdue: ' + l.title}); });
       if (validISO(job.date)) onOrder(job).forEach(function(l){ if (l.due >= job.date) w.push({tone:'bad', text:l.title + ' is not due in until ' + fmtDay(l.due) + (l.due === job.date ? ', the fitting day itself' : ', after the job date')}); });
-      var as = arrivalState(job, today), tries = triesOf(job).length;
+      var as = ctx && ctx.noSlots ? 'na' : arrivalState(job, today), tries = triesOf(job).length;   /* the shop's sign-in does not give time slots, so it is not warned about them */
       if (as === 'overdue') w.push({tone:'bad', text:'Arrival time not confirmed with the customer' + (tries ? ' (' + tries + (tries === 1 ? ' try' : ' tries') + ' logged)' : '')});
       else if (as === 'soon') w.push({tone:'warn', text:'Confirm the arrival time by ' + fmtDay(addDays(job.date, -1))});
       if (job.ret === 'needed') w.push({tone:'bad', text:'Return visit needed, no date agreed' + (job.retWhy ? ': ' + job.retWhy : '')});
@@ -2454,13 +2456,13 @@ const NAV_GROUPS=[
  {id:'more',label:'More',home:'more',pages:[['catalogue','Catalogue'],['supplierRanges','Supplier product prices'],['activity','Activity'],['setup','Setup'],['help','Staff help']]}
 ];
 const VIEWS = {};
-function supplierRangePicker(onChoose,showCosts=false,carpetOnly=false){
+function supplierRangePicker(onChoose,showCosts=false,carpetOnly=false,preset=''){
  const body=h('div',{class:'card'}),status=sayer(),search=h('input',{class:'in',type:'search','aria-label':'Search supplier product',placeholder:'Search supplier or product'}),results=h('div'),colour=h('input',{class:'in','aria-label':'Supplier colour',placeholder:'Exact colour and code from the sample'}),price=h('p'),cost=h('p',{class:'small'}),format=h('select',{class:'in','aria-label':'Supplier product format'}),formatBox=field('Format',format),supply=h('select',{class:'in','aria-label':'Carpet supply price'},h('option',{value:'order',text:'Order in'}),h('option',{value:'stock',text:'From confirmed shop stock'})),supplyBox=field('Supply',supply);let ranges=[],selected=null;const priced=()=>selected?.stockedId&&supply.value==='stock'?ranges.find(r=>r.id===selected.stockedId):selected;
  const update=()=>{supplyBox.hidden=!selected?.stockedId;formatBox.hidden=!selected?.formats;format.replaceChildren(...(selected?.formats||[]).map(f=>h('option',{value:f.name,text:f.name+' · '+f.coverage+' m² per pack'})));price.textContent=selected?(selected.displayName||selected.name)+' · '+(selected.sellingPrice>0?L.money(selected.sellingPrice)+'/m²':'Selling price to confirm')+' · '+(selected.roll?'Available widths: '+selected.widths.join('m, ')+'m':selected.coverage?selected.coverage+' m² per pack':'Choose format')+(selected.ready?'':' — specification needs confirmation. '+(selected.note||'')):'';if(selected?.stockedId)price.textContent=selected.name+' · '+L.money(priced().sellingPrice)+'/m² · '+(supply.value==='stock'?'Stocked price — confirm quantity available':'Ordered-in price')+(selected.comparisonPrice?' · Retail comparison '+L.money(selected.comparisonPrice)+'/m²':'')+' · Widths '+selected.widths.join('m / ')+'m';cost.textContent=showCosts&&S.me.role==='owner'&&selected?'Private supplier cost '+(selected.cost===null?'not supplied':L.money(selected.cost)+'/'+(selected.unit||'m²'))+(selected.rollCost?' · Roll cost '+L.money(selected.rollCost)+'/m²':'')+'. '+(selected.formula||selected.note||''):'';};
  function find(){selected=null;update();results.replaceChildren();const words=search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);if(!words.length)return;const found=ranges.filter(r=>!r.hiddenPricingVariant&&r.category!=='feature-strip'&&(r.sellingPrice>0||showCosts)&&(!carpetOnly||r.category==='carpet')&&words.every(w=>(r.supplier+' '+r.name+' '+(r.colour||'')+' '+(r.code||'')).toLowerCase().includes(w)));found.slice(0,8).forEach(r=>results.append(btn(r.supplier+' '+(r.displayName||r.name)+' · '+(r.sellingPrice>0?L.money(r.sellingPrice)+'/m²':'Selling price to confirm')+(r.ready?'':' · Check specification'),()=>{selected=r;colour.value=r.colour||'';supply.value='order';search.value=r.name;results.replaceChildren();update();},'sm')));if(found.length>8)results.append(h('small',{text:'Keep typing to narrow the results.'}));if(!found.length)results.append(h('small',{text:'No matching range.'}));}
  search.oninput=find;supply.onchange=update;update();
- body.append(field('Search product',search),results,supplyBox,price,cost,field('Colour / design',colour),formatBox,btn('Use this product',()=>{const r=priced();if(!r||!colour.value.trim()){status.say('Select a matching product and enter its colour.',true);return;}if(!r.ready){status.say('Confirm this range’s supplier specification before quoting. '+(r.note||'Widths or pack coverage are not yet verified.'),true);return;}const f=r.formats?.find(f=>f.name===format.value)||r.formats?.[0],cov=f?.coverage||r.coverage||0,chosen=colour.value.trim(),key=r.id+'|'+chosen.toLowerCase()+(f?'|'+f.name:''),title=r.supplier+' '+(r.displayName||r.name)+(f?' '+f.name:'')+' — '+chosen,p={title,productType:r.type,status:'ACTIVE',internalId:r.id,internalKey:key,supplierWidths:r.widths,integratedUnderlay:r.integratedUnderlay,coverage:{value:String(cov)},ppm:{value:JSON.stringify({amount:r.sellingPrice})},actualName:{value:title},supplier:{value:r.supplier}},v={id:'',title:'',price:r.roll?0:L.round2(r.sellingPrice*cov)};onChoose(p,v);},'pri'),h('small',{text:'Roll widths are selected from measured sizes. Supplier products are not counted stock. Check the colour against the sample.'}),status.box);
- fetch('/api/supplier-ranges').then(async r=>{if(!r.ok)throw Error('Could not load supplier prices.');return r.json();}).then(d=>{ranges=d.rows;if(search.value)find();}).catch(e=>status.say(e.message,true));return body;
+ const searchField=field('Search product',search);searchField.hidden=!!preset;body.append(searchField,results,supplyBox,price,cost,field('Colour / design',colour),formatBox,btn('Use this product',()=>{const r=priced();if(!r||!colour.value.trim()){status.say('Select a matching product and enter its colour.',true);return;}if(!r.ready){status.say('Confirm this range’s supplier specification before quoting. '+(r.note||'Widths or pack coverage are not yet verified.'),true);return;}const f=r.formats?.find(f=>f.name===format.value)||r.formats?.[0],cov=f?.coverage||r.coverage||0,chosen=colour.value.trim(),key=r.id+'|'+chosen.toLowerCase()+(f?'|'+f.name:''),title=r.supplier+' '+(r.displayName||r.name)+(f?' '+f.name:'')+' — '+chosen,p={title,productType:r.type,status:'ACTIVE',internalId:r.id,internalKey:key,supplierWidths:r.widths,integratedUnderlay:r.integratedUnderlay,coverage:{value:String(cov)},ppm:{value:JSON.stringify({amount:r.sellingPrice})},actualName:{value:title},supplier:{value:r.supplier}},v={id:'',title:'',price:r.roll?0:L.round2(r.sellingPrice*cov)};onChoose(p,v);},'pri'),h('small',{text:'Roll widths are selected from measured sizes. Supplier products are not counted stock. Check the colour against the sample.'}),status.box);
+ fetch('/api/supplier-ranges').then(async r=>{if(!r.ok)throw Error('Could not load supplier prices.');return r.json();}).then(d=>{ranges=d.rows;if(preset){selected=ranges.find(r=>r.id===preset)||null;colour.value=selected?.colour||'';update();try{colour.focus();}catch(e){}}else if(search.value)find();}).catch(e=>status.say(e.message,true));return body;
 }
 function supplierPriceList(){const box=h('section',{class:'card'});box.append(h('h2',{text:'Full supplier price list'}));const pick=h('select',{class:'in','aria-label':'Price list supplier'}),filter=h('input',{class:'in',type:'search',placeholder:'Filter range name','aria-label':'Filter price list'}),out=h('div',{style:'overflow:auto'});box.append(pick,filter,out);let rows=[];const draw=()=>{out.replaceChildren();const items=rows.filter(r=>!r.hiddenPricingVariant&&r.supplier===pick.value&&r.name.toLowerCase().includes(filter.value.toLowerCase()));out.append(h('p',{text:items.length+' ranges · Selling prices include VAT. Costs are private.'}));const table=h('table',{style:'width:100%;text-align:left;border-collapse:collapse'}),head=h('tr');['Product','Widths / pack','Supplier cost','Our selling price'].forEach(t=>head.append(h('th',{text:t,style:'padding:12px;background:#84132a;color:white'})));table.append(head);items.forEach(r=>{const tr=h('tr');[r.name+(r.rollOnly?' — stocked, roll only':''),r.roll?(r.widths.length?r.widths.map(w=>w+'m').join(' / '):'Width to confirm'):r.length?r.length+'m length':r.coverage?r.coverage+'m² per pack':r.unit,r.cost==null?'Not supplied':L.money(r.cost)+' / '+r.unit+(r.rollOnly?' (roll)':''),r.stockedId?'Stocked '+L.money(r.stockPrice)+' · Ordered in '+L.money(r.orderPrice)+(r.comparisonPrice?' · Retail comparison '+L.money(r.comparisonPrice):''):r.sellingPrice>0?L.money(r.sellingPrice)+' / '+(r.unit||'m²'):'To confirm'].forEach((t,i)=>tr.append(h('td',{text:t,style:'padding:12px;border-bottom:1px solid #3d4456;'+(i===3?'font-weight:750;color:#ffb3bd':'')})));table.append(tr)});out.append(table)};pick.onchange=draw;filter.oninput=draw;fetch('/api/supplier-ranges').then(r=>{if(!r.ok)throw Error('Could not load prices');return r.json()}).then(d=>{rows=d.rows;[...new Set(rows.map(r=>r.supplier))].forEach(s=>pick.append(h('option',{value:s,text:s})));pick.value='Abingdon';draw()}).catch(e=>out.textContent=e.message);return box;}
 VIEWS.supplierRanges=()=>S.me.role!=='owner'?({nodes:[h('h1',{text:'Supplier products'}),supplierRangePicker((p,v)=>catalogueQuote(p,v),false)]}):({nodes:[h('h1',{text:'Supplier product prices'}),h('p',{text:'Cormar, Furlong, Abingdon, Associated Weavers and Canopy. Private supplier costs are visible only to the owner; customer quotes show selling prices only.'}),supplierRangePicker((p,v)=>catalogueQuote(p,v),true),supplierPriceList()]});
@@ -2516,7 +2518,10 @@ function sendInvoiceDialog(job){
  messageDialog(job,{title:'Send invoice',kind:'invoice',rev:i.number,head:i.number,subject:'Your invoice '+i.number+' from Innovation Flooring Direct',email:()=>body,sms:()=>''});
 }
 /* what the day rules need: every job, the shop's limits, and where each postcode district is */
-function dayCtx(){ return {jobs:jobsArr(), limits:S.limits, geo:S.geo, areas:S.areas}; }
+function dayCtx(){ return {jobs:jobsArr(), limits:S.limits, geo:S.geo, areas:S.areas, noSlots:!slotGiver()}; }
+/* Only the fitter and the estimator give the customer a time slot. The owner can step in; the shop's sign-in cannot. */
+function slotGiver(){ return (S.me || {}).role !== 'shop'; }
+function slotOwnerText(who){ return (who || 'Whoever is doing the visit') + ' texts the customer their time slot before the visit. The shop does not give arrival times.'; }
 /* find out where these postcode districts are, once each, then redraw */
 function wantGeo(postcodes, then){
   const need = Array.from(new Set((postcodes || []).map(p => L.outwardOf(p)).filter(o => o && !S.geo[o] && !S.geoAsked[o])));
@@ -3660,7 +3665,7 @@ function drawSheet(){
     lines.length ? lines.map(l => lineBlock(job, l)) : h('p', {class:'muted', text:'No items on this job yet.'}));
 
   const typeSeg = h('div', {class:'seg sm'}, L.TYPES.map(t => h('button', {type:'button', class:job.type === t ? 'on' : '', disabled:!open, onclick:() => { if (job.type !== t) set({type:t}, 'Changed to ' + t); }}, t)));
-  const slotSeg = h('div', {class:'seg sm'}, [['', 'Any time'], ['AM', 'AM'], ['PM', 'PM']].map(x => h('button', {type:'button', class:(job.slot || '') === x[0] ? 'on' : '', disabled:!open, onclick:() => { if ((job.slot || '') !== x[0]) set({slot:x[0]}, 'Time slot set to ' + x[1]); }}, x[1])));
+  const slotSeg = h('div', {class:'seg sm'}, [['', 'Any time'], ['AM', 'AM'], ['PM', 'PM']].map(x => h('button', {type:'button', class:(job.slot || '') === x[0] ? 'on' : '', disabled:!open, onclick:() => { if ((job.slot || '') !== x[0]) set({slot:x[0]}, 'Time of day set to ' + x[1]); }}, x[1])));
   const pickDate = v => { if(job.type==='Fitting'&&job.diary&&v!==job.date){rescheduleDialog(job,v);drawSheet();return;} const om = offMsg(job.fitter, v) || (v ? hslMsg(job, job.fitter, v) : '') || (v ? supplyMsg(job, v) : ''); if (om){ toast(om, true); drawSheet(); return; } const p = {date:v}; if (!v) p.diary = false; if (v && job.ret === 'needed'){ p.ret = 'booked'; p.retWhy = ''; } set(p, v ? 'Date set to ' + L.fmtDay(v) : 'Date cleared'); };
   const dateIn = h('input', {class:'in sm', id:'jobDate', type:'date', value:L.validISO(job.date) ? job.date : '', disabled:!open, onchange:e => { e.target.blur(); pickDate(e.target.value); }});
   const areaOut = L.outwardOf(c.postcode);
@@ -3728,11 +3733,11 @@ function drawSheet(){
 
   const arr = L.arrivalState(job, L.todayISO()), tries = L.triesOf(job), visits = L.visitsOf(job);
   const arrivalCard = arr === 'na' ? null : h('div', {class:'card'},
-    h('h3', {}, 'Arrival time', arr === 'ok' ? chip('Customer told', 'ok') : chip(arr === 'overdue' ? 'Overdue' : 'Ring by ' + L.fmtDay(L.addDays(job.date, -1)), arr === 'overdue' ? 'bad' : 'warn')),
+    h('h3', {}, 'Arrival time', arr === 'ok' ? chip('Customer told', 'ok') : !slotGiver() ? chip('Not sent yet') : chip(arr === 'overdue' ? 'Overdue' : 'Ring by ' + L.fmtDay(L.addDays(job.date, -1)), arr === 'overdue' ? 'bad' : 'warn')),
     arr === 'ok' ? h('p', {text:job.arrival.slot + ' on ' + L.fmtDay(job.date) + '. Agreed with the customer ' + whenText(job.arrival.at) + '.'})
-      : h('p', {class:'muted', text:'Ring the customer and agree when you will arrive. It has to be done at least a day before, and only a recorded time counts.'}),
+      : h('p', {class:'muted', text:slotGiver() ? 'Ring the customer and agree when you will arrive. It has to be done at least a day before, and only a recorded time counts.' : slotOwnerText(job.fitter)}),
     tries.length ? h('div', {class:'log'}, tries.map(x => h('div', {text:whenText(x.at) + '  ' + nameOf(x.by) + ' could not reach them' + (x.note ? ': ' + x.note : '')}))) : null,
-    h('div', {class:'bar'}, btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job), 'sm' + (arr === 'ok' ? '' : ' pri')), arr === 'ok' ? null : btn('Could not reach them', () => noReachDialog(job), 'sm')));
+    slotGiver() ? h('div', {class:'bar'}, btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job), 'sm' + (arr === 'ok' ? '' : ' pri')), arr === 'ok' ? null : btn('Could not reach them', () => noReachDialog(job), 'sm')) : null);
   const visitsCard = visits.length ? h('div', {class:'card'}, h('h3', {}, 'Visits so far', job.status === 'open' ? chip(job.ret === 'needed' ? 'Return visit needed' : 'Return visit booked', job.ret === 'needed' ? 'bad' : 'info') : null),
     visits.map(x => h('div', {class:'ln'}, h('div', {class:'ln-top'}, h('b', {text:L.fmtDay(x.date) + (x.fitter ? ', ' + x.fitter : '')}), chip('Not finished', 'warn')),
       h('p', {text:'Left to do: ' + x.remains}),
@@ -3852,6 +3857,7 @@ function openPersonPage(who){ S.ui.fitterWho = who; go('fitter'); }
 function openFitterSheet(id, vk){ S.openDelivery = null; S.openJob = id; S.fitterSheet = {v:vk || ''}; $('#sheet').hidden = false; drawSheet(); }
 function entryArrival(x, t){
   const st = x.v ? L.preArrivalState(x.v, t) : L.arrivalState(x.job, t), rec = x.v ? x.v.arrival : x.job.arrival;
+  if (st !== 'ok' && !slotGiver()) return st === 'overdue' || st === 'soon' ? chip('Time slot not sent yet') : null;
   return st === 'ok' ? chip('Customer told: arriving ' + rec.slot, 'ok') : st === 'overdue' ? chip('Ring the customer: arrival time overdue', 'bad') : st === 'soon' ? chip('Ring by ' + L.fmtDay(L.addDays(x.date, -1)), 'warn') : null;
 }
 VIEWS.fitter = function(){
@@ -3921,11 +3927,11 @@ function drawFitterSheet(){
     h('dl', {class:'kv'}, h('dt', {text:'Phone'}), h('dd', {text:c.phone || 'None given'}), h('dt', {text:'Address'}), h('dd', {text:[c.address, c.postcode].filter(Boolean).join(', ') || 'None given'})),
     job.notes ? h('p', {}, h('b', {text:'From the shop: '}), job.notes) : null);
   const arrCard = arr === 'na' || !open ? null : h('div', {class:'card'},
-    h('h3', {}, 'Arrival time', arr === 'ok' ? chip('Customer told', 'ok') : chip(arr === 'overdue' ? 'Overdue' : 'Ring by ' + L.fmtDay(L.addDays(date, -1)), arr === 'overdue' ? 'bad' : 'warn')),
+    h('h3', {}, 'Arrival time', arr === 'ok' ? chip('Customer told', 'ok') : !slotGiver() ? chip('Not sent yet') : chip(arr === 'overdue' ? 'Overdue' : 'Ring by ' + L.fmtDay(L.addDays(date, -1)), arr === 'overdue' ? 'bad' : 'warn')),
     arr === 'ok' ? h('p', {text:agreed.slot + ' on ' + L.fmtDay(date) + '. Agreed with the customer ' + whenText(agreed.at) + '.'})
-      : h('p', {class:'muted', text:'Ring the customer and agree when you will arrive. It has to be done at least a day before, and only a recorded time counts.'}),
+      : h('p', {class:'muted', text:slotGiver() ? 'Ring the customer and agree when you will arrive. It has to be done at least a day before, and only a recorded time counts.' : slotOwnerText(v ? v.who : job.fitter)}),
     tries.length ? h('p', {class:'small muted', text:tries.length + (tries.length === 1 ? ' try' : ' tries') + ' logged, the last ' + whenText(tries[tries.length - 1].at) + '.'}) : null,
-    h('div', {class:'bar'}, btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job, v), 'sm' + (arr === 'ok' ? '' : ' pri')), arr === 'ok' ? null : btn('Could not reach them', () => noReachDialog(job, v), 'sm')));
+    slotGiver() ? h('div', {class:'bar'}, btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job, v), 'sm' + (arr === 'ok' ? '' : ' pri')), arr === 'ok' ? null : btn('Could not reach them', () => noReachDialog(job, v), 'sm')) : null);
   const lines = L.linesOf(job);
   const takeCard = !lines.length ? null : h('div', {class:'card'}, h('h3', {}, v ? 'What is on the order' : 'What goes on the job'),
     lines.map(l => { const stock = l.hold && l.hold !== 'none';
@@ -4960,77 +4966,133 @@ function pickDialog(job, l){
     field('Where is it now', pick), field('Picked by', who), s.box), [btn('Cancel', closeModal), save], true));
 }
 /* ---------- what a measure is for: rooms, what the customer picked, extras to price ---------- */
+/* the website's floors, read once and kept ten minutes: the same list the New quote sheet uses */
+function floorCatalogue(){const kept=S.ui.walkinCatalogue;if(kept&&Date.now()-kept.at<600000)return kept.promise;const promise=(async()=>{const all=[];let after=null;do{const d=await sq(Q_CATALOGUE,{q:'status:active',after});all.push(...d.products.nodes);after=d.products.pageInfo?.hasNextPage?d.products.pageInfo.endCursor:null;}while(after);return all;})().catch(e=>{if(S.ui.walkinCatalogue?.promise===promise)S.ui.walkinCatalogue=null;throw e;});S.ui.walkinCatalogue={at:Date.now(),promise};return promise;}
+function supplierRangeRows(){ if (!S.ui.supplierRanges) S.ui.supplierRanges = fetch('/api/supplier-ranges').then(r => { if (!r.ok) throw Error('Could not load supplier prices.'); return r.json(); }).then(d => d.rows || []).catch(e => { S.ui.supplierRanges = null; throw e; }); return S.ui.supplierRanges; }
+/* One box for the floor. Type and the matches come up as you go: the website's products and the supplier ranges together.
+   A supplier range asks for its colour the moment it is picked. Not listed? The words typed can be kept as they are. */
+function floorPicker(id, label, onPick){
+  const input = h('input', {class:'in floor-in', id:id, type:'search', autocomplete:'off', placeholder:'Start typing the range, colour or code', 'aria-label':label}), res = h('div', {class:'floor-results'}), note = h('p', {class:'small muted', role:'status'});
+  let seq = 0, timer = null;
+  const isFloor = (pr, vr) => pr.status === 'ACTIVE' && !/sample/i.test(pr.title + ' ' + (vr.title || '')) && !/accessor|underlay|beading|gripper|door.?bar|adhesive|glue|scotia/i.test(pr.title + ' ' + (pr.productType || ''));
+  const kindOf = pr => { const x = ((pr.productType || '') + ' ' + (pr.title || '')).toLowerCase(); return /vinyl|lvt|spc/.test(x) ? ['Vinyl / LVT', 'vinyl'] : /laminate/.test(x) ? ['Laminate', 'laminate'] : /wood|engineered/.test(x) ? ['Wood', 'wood'] : /carpet/.test(x) ? ['Carpet', 'carpet'] : ['Floor', 'other']; };
+  const rowOf = (title, tag, tone, fn) => h('button', {type:'button', class:'floor-row tone-' + tone, onclick:fn}, h('span', {class:'floor-name', text:title}), h('span', {class:'ftag', text:tag}));
+  const fromSearch = (pr, v) => ({title:variantTitle(pr, v), variantId:v.id, unit:L.unitFor(v, pr), w:Number(v.rollWidth && v.rollWidth.value) || 0,
+    widths:Array.from(new Set(((pr.variants && pr.variants.nodes) || []).map(z => Number(z.rollWidth && z.rollWidth.value) || 0).filter(Boolean))).sort((a, b) => a - b)});
+  async function run(){
+    const text = input.value.trim(), n = ++seq; res.replaceChildren(); note.textContent = '';
+    if (text.length < 2) return;
+    const words = text.toLowerCase().split(/\s+/).filter(Boolean); let products = null, live = null, problem = '', ranges = [];
+    note.textContent = 'Searching…';
+    if (shopOK()){
+      /* the whole list is quickest once it has been read; until then ask Shopify for these letters */
+      try { products = await Promise.race([floorCatalogue(), new Promise(r => setTimeout(() => r(null), 400))]); } catch (e) { products = null; }
+      if (n !== seq) return;
+      if (!products){
+        try { let d = await sq(Q_SEARCH, {q:L.productQuery(text)}); live = (d.products && d.products.nodes) || []; if (!live.length){ d = await sq(Q_SEARCH, {q:text + ' status:active'}); live = (d.products && d.products.nodes) || []; } }
+        catch (e) { problem = explain(e); }
+        if (n !== seq) return;
+      }
+    }
+    try { ranges = await supplierRangeRows(); } catch (e) {}
+    if (n !== seq) return;
+    res.replaceChildren(); let shown = 0, total = 0;
+    if (products){ for (const pr of catalogueSearchRank(products, text)) for (const vr of catalogueColourOptions(pr)){
+      const hay = (pr.title + ' ' + (vr.title || '') + ' ' + (vr.sku || '')).toLowerCase(); if (!words.every(w => hay.includes(w)) || !isFloor(pr, vr)) continue;
+      total++; if (shown < 8){ shown++; const k = kindOf(pr); res.append(rowOf(variantTitle(pr, vr), k[0], k[1], () => onPick(catalogueChoice(pr, vr)))); } } }
+    else if (live) live.forEach(pr => ((pr.variants && pr.variants.nodes) || []).forEach(v => { if (!isFloor(pr, v)) return; total++; if (shown < 8){ shown++; const k = kindOf(pr); res.append(rowOf(variantTitle(pr, v), k[0], k[1], () => onPick(fromSearch(pr, v)))); } }));
+    const rs = ranges.filter(r => !r.hiddenPricingVariant && r.category !== 'feature-strip' && r.sellingPrice > 0 && words.every(w => (r.supplier + ' ' + r.name + ' ' + (r.colour || '') + ' ' + (r.code || '')).toLowerCase().includes(w)));
+    rs.slice(0, 5).forEach(r => res.append(rowOf(r.supplier + ' ' + (r.displayName || r.name), 'Supplier range', 'range', () => { seq++; note.textContent = ''; res.replaceChildren(h('p', {class:'small', text:r.supplier + ' ' + (r.displayName || r.name) + ': which colour? Take it from the sample.'}), supplierRangePicker((p, v) => onPick(catalogueChoice(p, v)), false, false, r.id)); })));
+    res.append(rowOf('Not on the list? Use “' + text + '” as typed', 'Typed', 'typed', () => onPick({title:text, typed:true})));
+    note.textContent = problem ? 'The website’s products could not be read: ' + problem : total + rs.length ? (total > shown || rs.length > 5 ? 'Keep typing to narrow it down.' : '') : 'Nothing matches yet. Try fewer letters, or use it as typed.';
+  }
+  input.oninput = () => { clearTimeout(timer); timer = setTimeout(run, 220); };
+  input.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); clearTimeout(timer); run(); } };
+  if (shopOK()) floorCatalogue().catch(() => {});   /* start reading the list before the first letter is typed */
+  supplierRangeRows().catch(() => {});
+  return {node:h('div', {class:'floor-pick'}, input, note, res), input:input};
+}
+/* What is being measured, the way it goes on the shop notepad: one card per area. Each area has its own floor and its own
+   extras, so the hall can have underlay and the bedrooms not. The next area can be "the same as" one already done. */
 function briefBox(init, P){
-  const b0 = L.briefOf({brief:init || {}});
-  const rooms = b0.rooms.map(r => ({name:r.name, want:r.want || ''})), choices = b0.choices.map(c => Object.assign({}, c)), also = new Set(b0.also);
-  const roomsBox = h('div', {class:'sec', id:P + 'Rooms'}), choiceBox = h('div', {class:'sec', id:P + 'Choices'}), alsoBox = h('div', {class:'ticks', id:P + 'Also'});
-  const typed = h('input', {class:'in', id:P + 'Typed', type:'text', placeholder:'Or type it: the range and colour, or where it is in the shop', onkeydown:e => { if (e.key === 'Enter'){ e.preventDefault(); addTyped(); } }});
-  const finder = shopOK() ? productFinder(P + 'Find', (pr, v) => addChoice({title:variantTitle(pr, v), variantId:v.id, unit:L.unitFor(v, pr), w:Number(v.rollWidth && v.rollWidth.value) || 0,
-    widths:Array.from(new Set(((pr.variants && pr.variants.nodes) || []).map(z => Number(z.rollWidth && z.rollWidth.value) || 0).filter(Boolean))).sort((a, b) => a - b)})) : null;
-  if (finder) finder.input.placeholder = 'Search the floor they picked, then press Enter';
-  function addChoice(c){
-    if (choices.some(x => (c.variantId && x.variantId === c.variantId) || x.title.toLowerCase() === c.title.toLowerCase())) return;
-    c.k = 'c' + uid(); choices.push(c);
-    rooms.forEach(r => { if (!r.want) r.want = c.k; });
+  const b0 = L.briefOf({brief:init || {}}), choices = b0.choices.map(c => Object.assign({}, c)), perRoom = b0.rooms.some(r => Array.isArray(r.also));
+  const areas = b0.rooms.map(r => ({name:r.name, want:r.want && choices.some(c => c.k === r.want) ? r.want : choices.length === 1 ? choices[0].k : '', also:new Set(Array.isArray(r.also) ? r.also : perRoom ? [] : b0.also), finding:false, q:'', touched:true}));
+  const loose = new Set(choices.filter(c => !areas.some(a => a.want === c.k)).map(c => c.k));   /* chosen before, not yet put against an area: kept */
+  const list = h('div', {class:'bareas', id:P + 'Rooms'}), quick = h('div', {class:'qadd', id:P + 'Quick'}), addTitle = h('p', {class:'subh'});
+  const choiceOf = a => choices.find(c => c.k === a.want) || null;
+  const kindOf = c => { const x = ((c.type || '') + ' ' + (c.title || '')).toLowerCase(); return /vinyl|lvt|spc/.test(x) ? 'vinyl' : /laminate/.test(x) ? 'laminate' : /wood|engineered|herringbone/.test(x) ? 'wood' : /carpet|cormar|twist|saxony|wool/.test(x) || Number(c.w) > 0 || c.unit === 'm' ? 'carpet' : 'other'; };
+  /* the usual extras for the kind of floor are ticked for a start; staff take off what this area is not having */
+  const usual = c => { const k = kindOf(c); return c.integratedUnderlay ? (k === 'carpet' ? ['Grippers'] : []) : k === 'carpet' ? ['Underlay', 'Grippers'] : k === 'laminate' || k === 'wood' ? ['Underlay'] : []; };
+  const focusFind = i => { try { list.querySelector('#' + P + 'Find' + i).focus(); } catch (e) {} };
+  function setChoice(a, c){
+    const title = String(c.title || '').trim(); if (!title) return;
+    let have = choices.find(x => (c.internalKey && x.internalKey === c.internalKey) || (!c.internalKey && c.variantId && x.variantId === c.variantId) || x.title.toLowerCase() === title.toLowerCase());
+    if (!have){ have = Object.assign({}, c, {k:'c' + uid(), title:title}); choices.push(have); }
+    a.want = have.k; a.finding = false; a.q = '';
+    if (!a.touched) a.also = new Set(usual(have));
     draw();
   }
-  function addTyped(){ const t = typed.value.trim(); if (!t) return; typed.value = ''; addChoice({title:t, typed:true}); }
-  function addRoom(base){
+  function addArea(base){
     let name = '';
-    if (base){
-      name = L.briefName(base, rooms.map(r => r.name));
-      if (name !== base) rooms.forEach(r => { if (r.name.trim().toLowerCase() === base.toLowerCase()) r.name = base + ' 1'; });
-    }
-    rooms.push({name:name, want:choices.length === 1 ? choices[0].k : rooms.length ? rooms[rooms.length - 1].want : ''});
+    if (base){ name = L.briefName(base, areas.map(r => r.name)); if (name !== base) areas.forEach(r => { if (r.name.trim().toLowerCase() === base.toLowerCase()) r.name = base + ' 1'; }); }
+    areas.push({name:name, want:'', also:new Set(), finding:false, q:'', touched:false});
     draw();
-    if (!base){ const ins = roomsBox.querySelectorAll('input'); if (ins.length) try { ins[ins.length - 1].focus(); } catch (e) {} }
+    const cards = list.querySelectorAll('.barea'), last = cards[cards.length - 1];
+    if (last) try { last.scrollIntoView({block:'nearest'}); (base ? last.querySelector('.bsame button') || last.querySelector('.floor-in') : last.querySelector('input')).focus(); } catch (e) {}
   }
   function draw(){
-    roomsBox.replaceChildren();
-    if (!rooms.length) roomsBox.append(h('p', {class:'small muted', text:'No rooms yet. Tap each room the customer wants measured.'}));
-    rooms.forEach((r, i) => {
-      const nm = h('input', {class:'in', id:P + 'Room' + i, type:'text', placeholder:'Name of the room', value:r.name, 'aria-label':'Room ' + (i + 1), oninput:e => { r.name = e.target.value; }});
-      const sel = choices.length > 1 ? h('select', {class:'in', id:P + 'Want' + i, 'aria-label':'Flooring for room ' + (i + 1), onchange:e => { r.want = e.target.value; }},
-        h('option', {value:'', text:'Flooring not said'}), choices.map(c => h('option', {value:c.k, text:c.title, selected:r.want === c.k}))) : null;
-      roomsBox.append(h('div', {class:'broom' + (sel ? '' : ' one')}, nm, sel, btn('Remove', () => { rooms.splice(i, 1); draw(); }, 'sm')));
+    list.replaceChildren();
+    if (!areas.length) list.append(h('p', {class:'small muted', text:'No areas yet. Tap the first one below. For two rooms having the same floor, tap Other and type them together, for example “Living room & hall”.'}));
+    areas.forEach((a, i) => {
+      const c = choiceOf(a), n = i + 1;
+      const nm = h('input', {class:'in', id:P + 'Room' + i, type:'text', placeholder:'Name of the area, for example Living room & hall', value:a.name, 'aria-label':'Area ' + n, oninput:e => { a.name = e.target.value; }});
+      /* floors already picked for other areas, the nearest one first, each offered once */
+      const others = []; for (let x = areas.length - 1; x >= 0; x--){ const o = areas[x]; if (o !== a && choiceOf(o) && !others.some(y => y.want === o.want) && o.want !== a.want) others.push(o); }
+      others.sort((x, y) => Math.abs(areas.indexOf(x) - i) - Math.abs(areas.indexOf(y) - i));
+      let floor;
+      if (c && !a.finding) floor = h('div', {class:'bfloor tone-' + kindOf(c)}, h('div', {class:'grow'}, h('b', {text:c.title}), h('div', {class:'meta'}, c.internalId ? chip('Supplier range', 'info') : c.typed ? chip('Typed in, not linked to stock', 'warn') : chip('From the website', 'ok'), c.w ? chip(c.w + ' m wide roll') : null)),
+        btn('Change', () => { a.finding = true; draw(); focusFind(i); }, 'sm', {'aria-label':'Change the floor for area ' + n}));
+      else {
+        const pick = floorPicker(P + 'Find' + i, 'Floor for area ' + n, ch => setChoice(a, ch)); pick.input.value = a.q; pick.input.addEventListener('input', () => { a.q = pick.input.value; });
+        floor = h('div', {class:'bfind'},
+          others.length ? h('div', {class:'bsame'}, others.slice(0, 3).map(o => h('button', {type:'button', class:'btn sm same', onclick:() => { a.want = o.want; a.also = new Set(o.also); a.touched = true; a.finding = false; a.q = ''; draw(); }}, h('b', {text:'Same as ' + (o.name.trim() || 'area ' + (areas.indexOf(o) + 1))}), h('small', {text:choiceOf(o).title})))) : null,
+          others.length ? h('p', {class:'small muted', text:'or a different floor:'}) : null, pick.node,
+          c ? btn('Keep ' + c.title, () => { a.finding = false; a.q = ''; draw(); }, 'sm') : null);
+      }
+      const ticks = h('div', {class:'ticks bticks', id:P + 'Also' + i, role:'group', 'aria-label':'Extras for area ' + n}, L.BRIEF_ALSO.map((x, k) => h('label', {class:'tick'}, h('input', {type:'checkbox', id:P + 'Also' + i + '_' + k, checked:a.also.has(x), onchange:e => { a.touched = true; if (e.target.checked) a.also.add(x); else a.also.delete(x); }}), x)));
+      list.append(h('section', {class:'barea'}, h('div', {class:'barea-top'}, h('span', {class:'num', text:String(n)}), nm, btn('Remove', () => { areas.splice(i, 1); draw(); }, 'sm', {'aria-label':'Remove area ' + n})),
+        h('p', {class:'subh', text:'Floor'}), floor, h('p', {class:'subh', text:'Extras for this area'}), ticks));
     });
-    choiceBox.replaceChildren();
-    if (!choices.length) choiceBox.append(h('p', {class:'small muted', text:'Nothing added yet. If they picked a floor in the shop, add it, so the measure and the quote are for the right product.'}));
-    choices.forEach((c, i) => choiceBox.append(h('div', {class:'bchoice'},
-      h('div', {class:'grow'}, h('b', {text:c.title}), h('div', {class:'meta'}, c.typed ? chip('Typed in, not linked to stock', 'warn') : chip('From Shopify', 'ok'), c.w ? chip(c.w + ' m wide roll') : null)),
-      btn('Remove', () => { const k = c.k; choices.splice(i, 1); rooms.forEach(r => { if (r.want === k) r.want = choices.length === 1 ? choices[0].k : ''; }); draw(); }, 'sm'))));
-    alsoBox.replaceChildren();
-    L.BRIEF_ALSO.forEach((a, i) => alsoBox.append(h('label', {class:'tick'}, h('input', {type:'checkbox', id:P + 'Also' + i, checked:also.has(a), onchange:e => { if (e.target.checked) also.add(a); else also.delete(a); }}), a)));
+    addTitle.textContent = areas.length ? 'Add another area' : 'Areas to measure';
   }
   draw();
-  const quick = h('div', {class:'qadd', id:P + 'Quick'}, L.BRIEF_ROOMS.map(x => h('button', {type:'button', onclick:() => addRoom(x)}, '+ ' + x)), h('button', {type:'button', onclick:() => addRoom('')}, '+ Other'));
-  const node = h('div', {class:'sec'},
-    h('p', {class:'subh', text:'Rooms to measure'}), quick, roomsBox,
-    h('p', {class:'subh', text:'What the customer has chosen'}), finder ? [finder.input, finder.results] : null,h('details',{},h('summary',{text:'Choose a supplier range'}),supplierRangePicker((p,v)=>addChoice(catalogueChoice(p,v)))), h('div', {class:'brow'}, typed, btn('Add', addTyped, 'sm')), choiceBox,
-    h('p', {class:'subh', text:'Also to price'}), alsoBox);
-  return {node:node, read:() => {
-    addTyped();
-    return {rooms:rooms.map(r => ({name:r.name.trim(), want:r.want && choices.some(c => c.k === r.want) ? r.want : choices.length === 1 ? choices[0].k : ''})).filter(r => r.name),
-      choices:choices.map(c => { const o = {k:c.k, title:c.title}; if(c.clearanceRef){o.clearanceRef=c.clearanceRef;o.clearanceRrp=c.clearanceRrp;} if(c.internalId)o.internalId=c.internalId;if(c.internalKey)o.internalKey=c.internalKey;if(c.coverage)o.coverage=c.coverage;if(c.integratedUnderlay)o.integratedUnderlay=true; if (c.typed) o.typed = true; if (c.variantId) o.variantId = c.variantId; if (c.type) o.type = c.type; if (c.unit) o.unit = c.unit; if (c.w) o.w = c.w; if (c.widths && c.widths.length) o.widths = c.widths; return o; }),
-      also:L.BRIEF_ALSO.filter(a => also.has(a))};
+  quick.append(...L.BRIEF_ROOMS.map(x => h('button', {type:'button', onclick:() => addArea(x)}, '+ ' + x)), h('button', {type:'button', onclick:() => addArea('')}, '+ Other'));
+  const node = h('div', {class:'sec bbox'}, list, addTitle, quick);
+  /* read(true) is the final read: words still sitting in a search box are kept as typed rather than lost */
+  return {node:node, read:final => {
+    if (final) areas.forEach(a => { if ((!choiceOf(a) || a.finding) && a.q.trim().length >= 2){ a.touched = true; setChoice(a, {title:a.q.trim(), typed:true}); } });   /* kept as typed, with no extras nobody ticked */
+    const rooms = areas.map(a => ({name:a.name.trim(), want:choiceOf(a) ? a.want : '', also:L.BRIEF_ALSO.filter(x => a.also.has(x))})).filter(r => r.name), used = new Set(rooms.map(r => r.want).filter(Boolean));
+    return {rooms:rooms,
+      choices:choices.filter(c => used.has(c.k) || loose.has(c.k)).map(c => { const o = {k:c.k, title:c.title}; if(c.clearanceRef){o.clearanceRef=c.clearanceRef;o.clearanceRrp=c.clearanceRrp;} if(c.internalId)o.internalId=c.internalId;if(c.internalKey)o.internalKey=c.internalKey;if(c.coverage)o.coverage=c.coverage;if(c.integratedUnderlay)o.integratedUnderlay=true; if (c.typed) o.typed = true; if (c.variantId) o.variantId = c.variantId; if (c.type) o.type = c.type; if (c.unit) o.unit = c.unit; if (c.w) o.w = c.w; if (c.widths && c.widths.length) o.widths = c.widths; return o; }),
+      also:L.BRIEF_ALSO.filter(x => rooms.some(r => r.also.includes(x)))};
   }};
 }
 /* the same thing read back. No prices on it, so it is safe on anyone's screen. */
 function briefBlock(job){
   const b = L.briefOf(job);
   return h('div', {class:'sec'},
-    b.rooms.length ? h('div', {}, b.rooms.map(r => { const c = r.want ? L.briefChoice(b, r.want) : null;
-      return h('div', {class:'ln'}, h('div', {class:'ln-top'}, h('b', {text:r.name}), h('span', {class:'small', text:c ? c.title : b.choices.length ? 'Flooring not said' : ''}))); }))
+    b.rooms.length ? h('div', {}, b.rooms.map(r => { const c = r.want ? L.briefChoice(b, r.want) : null, extras = Array.isArray(r.also) ? (r.also.length ? 'Extras: ' + r.also.join(', ') : 'No extras for this area') : '';
+      return h('div', {class:'ln'}, h('div', {class:'ln-top'}, h('b', {text:r.name}), h('span', {class:'small', text:c ? c.title : b.choices.length ? 'Flooring not said' : ''})), extras ? h('p', {class:'small muted', text:extras}) : null); }))
       : h('p', {class:'small muted', text:'No rooms were listed.'}),
     b.choices.length ? h('div', {class:'sec'}, h('p', {class:'subh', text:'Chosen in the shop'}), b.choices.map(c => h('div', {class:'meta'}, h('b', {text:c.title}), c.w ? chip(c.w + ' m wide roll') : null, c.typed ? chip('Typed in', 'warn') : null)))
       : h('p', {class:'small muted', text:'The customer has not chosen a floor yet.'}),
-    b.also.length ? h('p', {class:'small'}, h('b', {text:'Also to price: '}), b.also.join(', ')) : null);
+    b.also.length && !b.rooms.some(r => Array.isArray(r.also)) ? h('p', {class:'small'}, h('b', {text:'Also to price: '}), b.also.join(', ')) : null);
 }
 function briefDialog(job){
   if (!needDb()) return;
   const s = sayer(), box = briefBox(job.brief, 'bd');
   const save = btn('Save', async () => {
-    const b = box.read();
+    const b = box.read(true);
     save.disabled = true;
     try { await patchJob(job.id, {brief:Object.assign(b, {at:nowISO(), by:S.me.id || ''})}, 'What the measure is for was updated. ' + (L.briefLine({brief:b}) || 'Nothing listed')); closeModal(); toast('Saved'); }
     catch (e){ save.disabled = false; dbFail(e); }
@@ -5102,7 +5164,7 @@ function measureDialog(lead=null){
     if (!L.validISO(date.value) || date.value < L.todayISO()) errs.push('Choose the date of the visit.');
     if (!p) errs.push('Choose whose diary it goes in.');
     if (offMsg(p, date.value)) errs.push(offMsg(p, date.value));
-    const bf = brief.read();let travelCheck=null;try{travelCheck=travel.read();}catch(e){errs.push(e.message);}
+    const bf = brief.read(true);let travelCheck=null;try{travelCheck=travel.read();}catch(e){errs.push(e.message);}
     if (kind !== 'subfloor' && !bf.rooms.length) errs.push('Say which rooms are being measured.');
     if (errs.length){ s.say(errs.join(' '), true); return; }
     busy = true; go.disabled = true;
@@ -5121,7 +5183,7 @@ function measureDialog(lead=null){
   }, 'pri');
   openModal(dlg('Book a measure', h('div', {class:'sec'},
     h('div', {class:'card'}, h('h3', {}, 'The visit'), kinds),
-    h('div', {class:'card', id:'mBrief'}, h('h3', {}, 'What is being measured'), brief.node),field('Customer’s postcode',post),travel.node,
+    h('div', {class:'card', id:'mBrief'}, h('h3', {}, 'What is being measured'), h('p', {class:'small muted', text:'One card for each area. Pick its floor, then tick what that area is having.'}), brief.node),field('Customer’s postcode',post),travel.node,
     h('div', {class:'card'}, h('h3', {}, 'Whose diary'), h('p', {class:'small muted', text:'Pick who this is for first. The postcode check below then looks at their diary.'}), who.node),
     h('div', {class:'card tight'}, h('h3', {}, 'Where and when'), area.node, dayPick.node, field('Time of day', slotSeg), clash),
     h('div', {class:'card'}, h('h3', {}, 'Customer'), shopOK() ? [custFind, custRes, linked] : null,
@@ -5142,7 +5204,7 @@ VIEWS.measures = function(){
         h('div', {class:'sub', text:[L.PRE_KINDS[v.kind], v.slot, v.who || 'nobody assigned', [c.address, c.postcode].filter(Boolean).join(', '), c.phone].filter(Boolean).join(' · ')}),
         h('div', {class:'meta'}, done ? chip('Findings in', 'ok') : late ? chip('Findings not in', 'bad') : arr === 'overdue' ? chip('Arrival time not confirmed', 'bad') : arr === 'soon' ? chip('Ring by ' + L.fmtDay(L.addDays(v.date, -1)), 'warn') : arr === 'ok' ? chip('Arriving ' + v.arrival.slot, 'ok') : chip('Booked', 'info'),
           done && v.sub ? chip('Subfloor: ' + (L.OUTCOMES[v.sub.outcome] || 'no outcome'), L.OUTCOME_TONE[v.sub.outcome] || 'bad') : null, done && j.review && j.review.on ? chip('With the shop to review', 'warn') : null)),
-      h('div', {class:'bar'}, done ? null : btn('Submit findings', () => findingsDialog(j, v), 'sm pri'), !done && arr !== 'na' && arr !== 'ok' ? btn('Record agreed time', () => arrivalDialog(j, v), 'sm') : null, btn('Open job', () => openSheet(j.id), 'sm')));
+      h('div', {class:'bar'}, done ? null : btn('Submit findings', () => findingsDialog(j, v), 'sm pri'), !done && arr !== 'na' && arr !== 'ok' && slotGiver() ? btn('Record agreed time', () => arrivalDialog(j, v), 'sm') : null, btn('Open job', () => openSheet(j.id), 'sm')));
   }
   function draw(){
     const cur = S.ui.measureWho || '', all = [];
@@ -5842,7 +5904,7 @@ function visitBlock(job, v){
       try { await patchJob(job.id, visitPatch(v, {status:'cancelled', cancelledAt:nowISO()}), L.PRE_KINDS[v.kind] + ' on ' + L.fmtDay(v.date) + ' cancelled'); } catch (e){ dbFail(e); }
     }, 'sm');
     if (open) add(el, h('div', {class:'bar'}, L.isStaged(v) ? btn('Mark done', () => stagedDoneDialog(job, v), 'sm pri') : btn('Submit findings', () => findingsDialog(job, v), 'sm pri'),
-      arr !== 'na' ? btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job, v), 'sm') : null, arr !== 'na' && arr !== 'ok' ? btn('Could not reach them', () => noReachDialog(job, v), 'sm') : null,
+      arr !== 'na' && slotGiver() ? btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job, v), 'sm') : null, arr !== 'na' && arr !== 'ok' && slotGiver() ? btn('Could not reach them', () => noReachDialog(job, v), 'sm') : null,
       btn('Change', () => visitDialog(job, v), 'sm'), cancel));
   } else if (L.isStaged(v)){ add(el, stagedDoneBlock(job, v)); } else {
     const names = Object.keys(v.verified || {}).map(k => ((job.rooms || {})[k] || {}).name || 'Room');
@@ -6167,6 +6229,7 @@ function fitterPicker(id, current){
 /* v is a preliminary visit on the job, or nothing for the installation itself */
 function visitPatch(v, value){ const p = {pre:{}}; p.pre[v.k] = value; return p; }
 function arrivalDialog(job,v){
+ if(!slotGiver()){toast('Time slots are given by the fitter or the estimator, not the shop.',true);return;}
  if((v&&!['measure','both'].includes(v.kind))||(!v&&job.type!=='Fitting'))return phoneArrivalDialog(job,v);
  const date=v?v.date:job.date,c=job.customer||{},prior=(v?v.arrival:job.arrival)||{},slots=['8-10am','10am-12pm','11am-1pm','1-3pm','2-4pm','3-5pm'],s=sayer(),key='slot_'+uid();let selected=prior.forDate===date?prior.slot:'';
  const preview=h('p',{class:'banner',role:'status'}),choices=h('div',{class:'grid2'}),from=h('input',{class:'in',type:'time','aria-label':'Custom arrival from'}),to=h('input',{class:'in',type:'time','aria-label':'Custom arrival until'});
@@ -6190,6 +6253,7 @@ function phoneArrivalDialog(job, v){
     }, 'pri')], true));
 }
 function noReachDialog(job, v){
+  if (!slotGiver()){ toast('Time slots are given by the fitter or the estimator, not the shop.', true); return; }
   if (!needDb()) return;
   const note = h('input', {class:'in', id:'tryNote', type:'text', placeholder:'No answer, left a voicemail'});
   openModal(dlg('Could not reach the customer', h('div', {class:'sec'},
@@ -6201,7 +6265,7 @@ function noReachDialog(job, v){
     }, 'pri')], true));
 }
 function arrivalPopup(list){
-  if (!list.length || !$('#modal').hidden) return;
+  if (!slotGiver() || !list.length || !$('#modal').hidden) return;
   const body = h('div', {class:'sec'}, h('p', {text:(list.length === 1 ? 'This customer has' : 'These customers have') + ' not been told when to expect you. Ring now and record the time agreed. This keeps coming back until it is done.'}));
   list.forEach(it => {
     const j = it.job, c = j.customer || {}, tries = triesFor(it);
@@ -6287,7 +6351,7 @@ function backDoneDialog(job, b){
     try {
       await patchJob(job.id, p, 'Sent-back job dealt with: ' + text + '. ' + (d ? (p.diary ? 'Rebooked for ' : 'Pencilled in for ') + where : 'No new date yet'));
       closeModal();
-      toast(p.diary ? 'Rebooked for ' + where + '. Ring the customer with the arrival time.' : d ? 'Pencilled in for ' + where + '. Not confirmed yet: ' + can.why.join(' ') : 'Dealt with. No new date yet, so it is not in the diary.', !!d && !p.diary);
+      toast(p.diary ? 'Rebooked for ' + where + (slotGiver() ? '. Ring the customer with the arrival time.' : '. The fitter texts the customer their time slot.') : d ? 'Pencilled in for ' + where + '. Not confirmed yet: ' + can.why.join(' ') : 'Dealt with. No new date yet, so it is not in the diary.', !!d && !p.diary);
     } catch (e){ go.disabled = false; dbFail(e); }
   }, 'pri');
   add(when, [field('Fitter', fitSel), strip.node, field('Time of day', slotSeg), free]);
