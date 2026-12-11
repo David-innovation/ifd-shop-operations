@@ -87,3 +87,11 @@ test('one supplier under its different spellings is one order, and shop notes ne
  const orders=x.orders();assert.equal(orders.length,1);assert.deepEqual([orders[0].supplier,orders[0].supplierEmail],['Furlong Flooring','orders@furlong.example'],'the order carries the name the email is saved under');
  assert.deepEqual(Array.from(L.dLines(orders[0])).map(l=>[l.orderingName||'',l.nameNeeded===true]),[['',true],['',true]],'with no clean supplier name on file, the shop is made to type it');
 }finally{x.close();}});
+test('a supplier range carpet sold from the quote sheet names its supplier in its title, and that is enough',async()=>{const x=setup();try{
+ x.job('j1','David Woodcock',{carpet:x.line(1,{title:'Zenith Easy-Clean Twist Carpet — Cormar · Caribou · 4m wide',unit:'m',qty:50,variantId:''}),awx:x.line(2,{title:'Invictus Maximus — Invictus / Associated Weavers · Desert',variantId:''}),
+  plain:x.line(3,{title:'Cormar style twist in Dove',variantId:''}),other:x.line(4,{title:'Mystery Oak — Unknown Mills · Natural',variantId:''})});
+ assert.deepEqual(await x.api.ensure('j1'),{made:2});const orders=x.orders().sort((a,b)=>a.supplier.localeCompare(b.supplier));
+ assert.deepEqual(orders.map(o=>[o.supplier,Array.from(L.dLines(o)).map(l=>L.fmtQty(l.qty,l.unit)+' '+l.title+(l.nameNeeded?' [name to type]':'')).join('; ')]),[['Associated Weavers','10 packs Invictus Maximus — Invictus / Associated Weavers · Desert [name to type]'],['Cormar','5.0 m Zenith Easy-Clean Twist Carpet — Cormar · Caribou · 4m wide [name to type]']]);
+ assert.equal(x.get('j1').lines.plain.deliveryId,undefined,'a supplier’s name loose in a product title is not taken as the supplier');assert.equal(x.get('j1').lines.other.deliveryId,undefined,'nor is a name the shop does not know');
+ assert.deepEqual(x.asked,[],'Shopify is not asked about products that are not in Shopify');
+}finally{x.close();}});
