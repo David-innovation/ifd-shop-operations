@@ -76,7 +76,7 @@ test('branded quote uses saved figures, acceptance GET is read-only, POST is exp
   assert.equal((await fetch(s.base+route,{method:'POST',headers:{origin:s.base},body:''})).status,400);
   for(let i=0;i<2;i++)assert.equal((await fetch(s.base+route,{method:'POST',headers:{origin:s.base,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'})).status,303);
   const j=s.get();assert.equal(j.customerAcceptance.total,1511.67);assert.equal(j.customerAcceptance.pending,true);assert.equal(j.diary,false);assert.equal(j.pay,undefined);assert.equal(j.lines,undefined);assert.equal(j.accepted,undefined);assert.equal(Object.keys(j.chase).length,1);assert.equal(s.app.rules.quoteWait(j,'2026-11-12').state,'yes');
-  assert.match(await (await fetch(s.base+route)).text(),/Your acceptance has been received/);assert.deepEqual(j.quotes,before.quotes);
+  {const after=await (await fetch(s.base+route)).text();assert.match(after,/QUOTE ACCEPTED/);assert.match(after,/Thank you\. The shop has been notified\./);assert.match(after,/One of our team will be in touch soon with your fitting dates\./);assert.match(after,/Nothing has been charged/);assert.ok(after.indexOf('id="acceptedNotice"')<after.indexOf('Hello '),'the message comes before anything else on the page');assert.doesNotMatch(after,/CONFIRM ACCEPTANCE|undefined/);};assert.deepEqual(j.quotes,before.quotes);
   const second=await s.send('quote_send_1');assert.equal(second.duplicate,true);assert.equal(s.sent.length,1);
  }finally{s.close();}
 });
