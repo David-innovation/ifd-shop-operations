@@ -14,12 +14,12 @@
     "title": "Walk-in quote — rooms, products and prices",
     "tags": "new sale feet inches cm converter laminate carpet vinyl wood stairs runner",
     "steps": [
-      "Open New sale and choose the walk-in quote builder. Enter customer contact details and postcode accurately.",
-      "Add each room separately. Choose its measurement unit before entering sizes; feet and inches, centimetres and metres are supported. Check the converted dimensions with the customer.",
-      "For each room, choose Same as last room or select its own product from the catalogue. Keep underlay, beading, door bars and fitting inside that room. Check each room’s breakdown with the customer.",
+      "Press New sale. It opens the walk-in quote straight away. Tap a floor type (Laminate, Carpet, Wood, Vinyl / LVT) or type in the white search box, then press Choose this floor. Each floor shows its price per m², pack price and stock on one line. For a customer who already knows the products and quantities, use the Direct sale link at the top right of that page. Enter customer contact details and postcode accurately.",
+      "Add each room separately. Choose the unit once under Measured in; it covers length and width. Feet and inches, centimetres and metres are supported. If the customer gives the two sizes in different units, press Width in a different unit. Check the area and any converted dimensions with the customer.",
+      "For each room, choose Same as last room or select its own product from the catalogue. Keep underlay, beading, door bars and fitting inside that room. The price breakdown shows once under the green total; tap a line to see Why, the working behind that figure. With more than one room, each room also shows its own costs.",
       "Choose Fitting, Delivery or Collection. Use current catalogue and Setup prices, not remembered rates. Collection has no delivery charge.",
       "For stairs, measure width and the length over tread and down riser, plus step count. Measure landing and turning steps separately. Check the cutting plan; runner edging is charged per metre of edge, including both sides.",
-      "Save, then email or print the quote, or turn it into a job. Customer-supplied measurements remain unverified until checked. Search Quotes & invoices before making a new record for a returning customer."
+      "Save, then email or print the quote, or press the button for what the customer chose (Book fitting, Arrange delivery or Arrange collection). If they change their mind, the other two are under Customer changed their mind. Customer-supplied measurements remain unverified until checked. Search Quotes & invoices before making a new record for a returning customer."
     ]
   },
   {

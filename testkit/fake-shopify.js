@@ -65,6 +65,8 @@ function make(){
     const base = {shop:{myshopifyDomain:DOMAIN}};
     if (op === 'OpsShop') return {shop:{name:'Innovation Flooring Direct', myshopifyDomain:DOMAIN}, locations:{nodes:[{id:'gid://shopify/Location/1', name:'South Elgin Place', isActive:true}]}};
     if (op === 'OpsInbox') return Object.assign(base, {orders:{nodes:[order]}});
+    /* the walk-in floor picker: a few floors of each kind, and the underlays that share their search words */
+    if (op === 'OpsCatalogue') return Object.assign(base, {products:{pageInfo:{hasNextPage:false, endCursor:null}, nodes:[Object.assign({tags:[]}, variant().product, {variants:{nodes:[variant()]}}), Object.assign({tags:[]}, laminate2().product, {variants:{nodes:[laminate2()]}}), Object.assign({tags:[]}, wood().product, {variants:{nodes:[wood()]}}), Object.assign({tags:[]}, carpet(), {variants:{nodes:rolls()}})].concat(underlays().map(u => Object.assign({tags:[]}, u)))}});
     if (op === 'OpsSearch' && /accessory_/.test(String(vars.q || ''))){ const q = String(vars.q); state.accSearches = (state.accSearches || []).concat([q]);
       return Object.assign(base, {products:{nodes:/accessory_underlay/.test(q) ? (/NOT tag:for_carpet/.test(q) ? underlays() : []) : /accessory_beading/.test(q) ? beading() : []}}); }
     if (op === 'OpsSearch' && /kensington/i.test(String(vars.q || ''))) return Object.assign(base, {products:{nodes:[Object.assign({}, laminate2().product, {variants:{nodes:[laminate2()]}})]}});
