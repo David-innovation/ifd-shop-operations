@@ -67,7 +67,7 @@ const SHOTS = process.argv[2] || '', V701 = 'gid://shopify/ProductVariant/701';
   await phone.locator('#herringbonePop').waitFor({timeout:6000}).catch(async () => { await phone.getByText('Full job details', {exact:true}).first().click({timeout:5000}).catch(() => {}); await phone.getByText('Shop booking & customer choices').first().scrollIntoViewIfNeeded().catch(() => {}); });
   await phone.locator('#herringbonePop').waitFor({timeout:20000});
   const pop = await phone.locator('#herringbonePop').innerText();
-  assert.match(pop, /Herringbone: tell the customer/); assert.match(pop, /joined at an angle/); assert.match(pop, /can void the manufacturer’s warranty/); assert.match(pop, /included as standard in your price/); assert.match(pop, /comes off your bill/); assert.match(pop, /choose Further assessment and the fitting team will inspect it/);
+  assert.match(pop, /Herringbone: tell the customer/); assert.match(pop, /joined at an angle/); assert.match(pop, /can void the manufacturer’s warranty/); assert.match(pop, /included as standard in your price/); assert.doesNotMatch(pop, /off your bill/); assert.match(pop, /carries the preparation out as part of the fitting/); assert.match(pop, /choose Further assessment and the fitting team will inspect it/);
   if (SHOTS) await phone.screenshot({path:path.join(SHOTS, 'herringbone-estimator-popup.png')});
   await phone.locator('#herringbonePop').getByRole('button', {name:'Got it', exact:true}).click(); assert.equal(await phone.locator('#herringbonePop').count(), 0);
   assert.match(await phone.locator('#herringboneSay').innerText(), /joined at an angle/);

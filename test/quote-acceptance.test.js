@@ -63,7 +63,7 @@ test('actual outbound herringbone HTML carries the standard preparation through 
   /* a herringbone quote cannot go out without its preparation */
   await assert.rejects(s.send('quote_send_noprep'),e=>e.code==='preparation_required'&&/included as standard with herringbone/.test(e.message));assert.equal(s.sent.length,0);
   const old=s.get().quotes.q1;s.app.store.updateDoc(docPath('jobs/trial'),{quotes:{q1:{lines:[...old.lines,{key:'prep',label:'Floor preparation',price:280}]}}});
-  await s.send();const m=s.sent[0];assert.match(m.html,/Floor preparation is included as standard with herringbone/);assert.match(m.html,/Preparation included in your quote: <strong>£280.00<\/strong>/);assert.match(m.html,/comes off your bill/);assert.doesNotMatch(m.html,/Only payable if preparation is required|undefined/);assert.match(m.text,/£280.00/);assert.match(m.text,/included as standard with every herringbone floor/);assert.ok(m.html.indexOf('included as standard with herringbone')<m.html.indexOf('ACCEPT MY QUOTE'));
+  await s.send();const m=s.sent[0];assert.match(m.html,/Floor preparation is included as standard with herringbone/);assert.match(m.html,/Preparation included in your quote: <strong>£280.00<\/strong>/);assert.doesNotMatch(m.html+m.text,/comes off your bill|off your bill/);assert.doesNotMatch(m.html,/Only payable if preparation is required|undefined/);assert.match(m.text,/£280.00/);assert.match(m.text,/included as standard with every herringbone floor/);assert.ok(m.html.indexOf('included as standard with herringbone')<m.html.indexOf('ACCEPT MY QUOTE'));
   const saved=Object.values(s.get().msgs)[0].quoteEmail;assert.equal(saved.job.rooms,undefined);assert.equal(saved.preparation.estimate.screed,280);
  }finally{s.close();}
 });

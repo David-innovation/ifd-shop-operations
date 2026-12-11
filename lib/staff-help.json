@@ -72,7 +72,10 @@
       "When the customer accepts through the quote link, the job records acceptance, stops quote chasing and alerts the shop dashboard. Acceptance is not payment and does not book fitting.",
       "Each new online acceptance also queues an email to admin@innovationflooringdirect.com. Its status is saved in the job’s Messages. The dashboard alert remains until the order is dealt with. Failed sends need retry; uncertain sends need checking before resend. For an older accepted quote, Notify shop by email sends its missing notification once.",
       "Review unanswered quotes within 48 hours in Quotes & invoices. Use the saved follow-up action and check the customer has not already agreed by phone or in store. Keep the existing job and record the next action.",
-      "Use the customer’s name, address, postcode, phone or reference to find their saved quote. Never duplicate the sale to chase it."
+      "Use the customer’s name, address, postcode, phone or reference to find their saved quote. Never duplicate the sale to chase it.",
+      "When the customer says yes in the shop, press Customer said yes on the job. Choose fitting, delivery or collection, then ask the customer two things: do they want the old flooring lifted and taken away, and do they want furniture moved. Yes or no on each changes the price there and then.",
+      "Nothing else is asked. Flooring we do not hold is ordered in by itself, glue for engineered wood goes on the order with the wood, and beading, door bars and the like go on the picking list.",
+      "When you save, a box confirms the sale is booked in. The customer gets an email straight away and a text telling them to check their inbox and junk folder."
     ]
   },
   {
@@ -226,7 +229,7 @@
       "To take it off a quote, open the pricing screen and press Take it off: floor already prepared under the Floor preparation line. Put it back from the same screen. In a New quote, tick Floor preparation not needed.",
       "Nobody is asked to assign an inspection at the measure. The estimator’s page shows him what to tell the customer about herringbone. He looks at the subfloor while he is there, and if he is not sure he records Further assessment.",
       "Once the customer has accepted, give the fitting date as normal. The inspection does not hold it up. The fitter’s own page asks them to arrange the inspection with the customer for their next available day before the fitting.",
-      "If the inspection finds the floor does not need preparation, the job is flagged for the shop to take the preparation charge off the customer’s bill.",
+      "Once preparation is on an accepted price it is done as part of the fitting. Nothing comes off the bill afterwards, so take it off the quote before the customer says yes if the floor is already prepared.",
       "A job accepted before preparation became standard keeps the price it was accepted at, and still needs its inspection before the fitting can be dated."
     ]
   }

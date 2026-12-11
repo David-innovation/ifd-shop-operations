@@ -1653,6 +1653,50 @@ window.IFDLogic = (function(){
     });
     return out;
   }
+  /* ---------- the two things the customer is asked when they say yes ----------
+     Lifting and taking away the old floor, and moving furniture. The quote normally holds both answers already. When
+     the customer changes one at the counter, the rooms and the price follow: the old quote is kept, and a new one is
+     saved with that one line added or taken away, priced from the same rates. Nothing else on the quote moves. */
+  function saleLine(which, l){ return which === 'uplift' ? (l.key === 'uplift' || /uplift|dispos/i.test(String(l.label || ''))) : (l.key === 'furniture' || /furniture/i.test(String(l.label || ''))); }
+  function saleAsked(q){ var ls = quoteLines(q); return {uplift:ls.some(function(l){ return saleLine('uplift', l); }), furniture:ls.some(function(l){ return saleLine('furniture', l); })}; }
+  function saleAnswers(job, q, a){
+    var was = saleAsked(q), out = {changed:false, rooms:null, quote:null, added:[], removed:[], problems:[], was:was};
+    var up = !!a && typeof a.uplift === 'boolean' && a.uplift !== was.uplift, fu = !!a && typeof a.furniture === 'boolean' && a.furniture !== was.furniture;
+    if (!q || (!up && !fu)) return out;
+    var src = (job && job.rooms) || {}, rooms = {};
+    Object.keys(src).forEach(function(k){
+      var r = src[k], sp = specOf(r); if (!r || r.gone || !sp || sp.fitting === false){ rooms[k] = r; return; }
+      var spec = Object.assign({}, sp), resp = r.responsibility ? Object.assign({}, r.responsibility) : null;
+      if (up){ if (a.uplift) spec.old = true; spec.uplift = a.uplift; if (resp){ resp.uplift = a.uplift ? 'team' : 'customer'; resp.disposal = resp.uplift; } }
+      if (fu){ spec.furniture = a.furniture; if (resp) resp.furniture = a.furniture ? 'team' : 'customer'; }
+      rooms[k] = Object.assign({}, r, {spec:spec}, resp ? {responsibility:resp} : {});
+    });
+    var job2 = Object.assign({}, job, {rooms:rooms}), p = pricingOf(job2), list = priceList(q.rates), pct = num(q.discount && q.discount.pct);
+    var lines = (Array.isArray(q.lines) ? q.lines : []).filter(function(l){
+      var gone = (up && saleLine('uplift', l)) || (fu && saleLine('furniture', l)); if (gone && num(l.price) > 0) out.removed.push({key:up && saleLine('uplift', l) ? 'uplift' : 'furniture', label:l.label, price:num(l.price)}); return !gone; });
+    function add(key, label, full, calc){
+      if (!(full > 0)){ out.problems.push('There is nothing to price ' + label.toLowerCase() + ' from. Review the quote to add it.'); return; }
+      var price = discounted(label, full, pct), l = {key:key, label:label, price:price, calc:calc}; if (price < full) l.full = full;
+      lines.push(l); out.added.push({key:key, label:label, price:price});
+    }
+    if (up && a.uplift) add('uplift', p.upliftArea && p.disposalArea ? 'Uplift and disposal' : p.upliftArea ? 'Uplift old flooring' : 'Disposal of old flooring',
+      round2(p.upliftArea * list.uplift + p.disposalArea * list.disposal), fmtM(p.upliftArea) + ' m² × ' + money(list.uplift) + ' to lift; ' + fmtM(p.disposalArea) + ' m² × ' + money(list.disposal) + ' to dispose');
+    if (fu && a.furniture) add('furniture', 'Moving furniture', round2(p.furniture.length * list.furniture), p.furniture.length + (p.furniture.length === 1 ? ' room' : ' rooms') + ' × ' + money(list.furniture));
+    if (out.problems.length) return out;
+    var nq = Object.assign({}, q); delete nq.k;
+    nq.n = quotesOf(job).length + 1; nq.lines = lines; nq.total = round2(lines.reduce(function(t, l){ return t + num(l.price); }, 0)); nq.atSale = true;
+    if (q.packs && q.packs.signature === packSignature(job)) nq.packs = Object.assign({}, q.packs, {signature:packSignature(job2)});
+    if (q.discount) nq.discount = {pct:pct, amount:round2(lines.reduce(function(t, l){ return t + (num(l.full) > num(l.price) ? num(l.full) - num(l.price) : 0); }, 0))};
+    if (Array.isArray(q.areas)){
+      var areas = q.areas.map(function(x){ var ls = (x.lines || []).filter(function(l){ return !((up && saleLine('uplift', l)) || (fu && saleLine('furniture', l))); });
+        return Object.assign({}, x, {lines:ls, total:round2(ls.reduce(function(t, l){ return t + num(l.amount); }, 0))}); }).filter(function(x){ return x.lines.length; });
+      if (out.added.length){ var extra = areas.filter(function(x){ return x.name === 'Additional agreed services'; })[0]; if (!extra){ extra = {name:'Additional agreed services', total:0, lines:[]}; areas.push(extra); }
+        out.added.forEach(function(x){ extra.lines.push({label:x.label, amount:x.price, detail:''}); }); extra.total = round2(extra.lines.reduce(function(t, l){ return t + num(l.amount); }, 0)); }
+      nq.areas = areas;
+    }
+    out.changed = true; out.rooms = rooms; out.quote = nq;
+    return out;
+  }
   /* What the warehouse hands over for a job besides the carpet and flooring: exact amounts worked out from the measure,
      so nothing extra goes out in the van. Uses the quote's numbers where a quote has been priced. */
   function giveOut(job,q){
@@ -1762,7 +1806,7 @@ window.IFDLogic = (function(){
   }
   function preparationNotice(job,q){
     var e=preparationEstimate(job,q);if(!e)return '';
-    if(e.standard)return 'Floor preparation is included as standard with every herringbone floor. '+(e.included>0?'Your quote includes '+money(e.included)+' for preparation; this is already in your total and is not an additional charge.':'For the herringbone areas measured this comes to '+money(e.screed)+' ('+money(e.screedRate)+'/m²). The shop must include and confirm it before this quote is sent.')+' Our fitting team checks the subfloor before your fitting day. If they find the floor does not need preparation, it comes off your bill. Any extra repairs beyond the quoted preparation will be explained and agreed before work proceeds. We work to the highest standards and follow the flooring manufacturer’s installation requirements. Herringbone is joined at an angle, so the floor underneath has to be flat and sound. Fitting over an uneven or unsuitable floor can cause movement, gaps and joint failure, and may invalidate the manufacturer’s warranty for problems caused by that installation. This does not affect your statutory rights or our responsibility for our own work.';
+    if(e.standard)return 'Floor preparation is included as standard with every herringbone floor. '+(e.included>0?'Your quote includes '+money(e.included)+' for preparation; this is already in your total and is not an additional charge.':'For the herringbone areas measured this comes to '+money(e.screed)+' ('+money(e.screedRate)+'/m²). The shop must include and confirm it before this quote is sent.')+' Our fitting team checks the subfloor before your fitting day and the preparation is carried out as part of your fitting. Any extra repairs beyond the quoted preparation will be explained and agreed before work proceeds. We work to the highest standards and follow the flooring manufacturer’s installation requirements. Herringbone is joined at an angle, so the floor underneath has to be flat and sound. Fitting over an uneven or unsuitable floor can cause movement, gaps and joint failure, and may invalidate the manufacturer’s warranty for problems caused by that installation. This does not affect your statutory rights or our responsibility for our own work.';
     if(e.mandatory)return 'Subfloor preparation is required for every glue-down installation. '+(e.included>0?'Your quote includes '+money(e.included)+' for preparation; this is already in your total and is not an additional charge.':'The shop must include and confirm the preparation charge before this quote is sent.')+' The inspection confirms the appropriate method, such as screed or plywood, and the specification for your subfloor. Any additional repairs or extra preparation beyond the quoted scope will be explained and agreed before work proceeds. We cannot fit a glue-down floor without the required preparation. This does not affect your statutory rights or our responsibility for our own work.';
     var cost='Screed preparation is '+money(e.screedRate)+'/m² and plywood preparation is '+money(e.plywoodRate)+'/m².';
     if(e.area>0)cost+=' Based on the herringbone areas currently measured, the estimated cost if the whole area needs preparation is '+money(e.screed)+' for screed or '+money(e.plywood)+' for plywood.';
@@ -2147,7 +2191,7 @@ window.IFDLogic = (function(){
     levelFigures:levelFigures, isRoll:isRoll, unitFor:unitFor, fmtQty:fmtQty, ppmOf:ppmOf, rrpOf:rrpOf, rollPrice:rollPrice,
     linesOf:linesOf, stockLines:stockLines, payList:payList, paidOf:paidOf, balanceOf:balanceOf, shopTotal:shopTotal, creditOf:creditOf, fitterPaid:fitterPaid, fitterOwed:fitterOwed, owedText:owedText, receiptMessage:receiptMessage, fitterDue:fitterDue, quoteFitting:quoteFitting, longDay:longDay,
     MSG_STATE:MSG_STATE, MSG_TONE:MSG_TONE, MSG_KIND:MSG_KIND, msgsOf:msgsOf, msgWent:msgWent, msgWhen:msgWhen, msgsFor:msgsFor, msgFailed:msgFailed, msgText:msgText, bookingSnap:bookingSnap, confirmLast:confirmLast, confirmChanges:confirmChanges, confirmState:confirmState, confirmMessage:confirmMessage, confirmText:confirmText, confirmSubject:confirmSubject, confirmRevNo:confirmRevNo, bookingRev:bookingRev, snapChanges:snapChanges, cuttingInputKey:cuttingInputKey, cuttingApproved:cuttingApproved, underlayArea:underlayArea, cutSize:cutSize, prepNotes:prepNotes, preparationEstimate:preparationEstimate,preparationNotice:preparationNotice,subfloorNotice:subfloorNotice, arrivalLine:arrivalLine, receiptSubject:receiptSubject, receiptText:receiptText, accUnits:accUnits, accUnit:accUnit,
-    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, giveOut:giveOut, gripperPieces:gripperPieces, packStrips:packStrips, gripperNeed:gripperNeed, doorways:doorways, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
+    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, saleAsked:saleAsked, saleAnswers:saleAnswers, giveOut:giveOut, gripperPieces:gripperPieces, packStrips:packStrips, gripperNeed:gripperNeed, doorways:doorways, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
     canConfirmDiary:canConfirmDiary, canComplete:canComplete, hasShopifyDocs:hasShopifyDocs, warningsOf:warningsOf, searchJobs:searchJobs,
     needsArrival:needsArrival, arrivalConfirmed:arrivalConfirmed, arrivalState:arrivalState, triesOf:triesOf, visitsOf:visitsOf, BACK_REASONS:BACK_REASONS, backsOf:backsOf, backOpen:backOpen, backReason:backReason,
     FEATURE_STRIPS:FEATURE_STRIPS, featureStripItems:featureStripItems, PREMIUM_BAR_TYPES:PREMIUM_BAR_TYPES, PREMIUM_BAR_COLOURS:PREMIUM_BAR_COLOURS, PREMIUM_BARS:PREMIUM_BARS, barItems:barItems, supplierMissing:supplierMissing, supplierRisk:supplierRisk, stockAlarm:stockAlarm, STOCK_ALARM_DAYS:STOCK_ALARM_DAYS, supplierLead:supplierLead, BAR_KINDS:BAR_KINDS, specOf:specOf, specBars:specBars, toPrice:toPrice, quoted:quoted, CHASE_DAYS:CHASE_DAYS, CHASE_OUT:CHASE_OUT, quoteSent:quoteSent, chasesOf:chasesOf, quoteWait:quoteWait, quoteStage:quoteStage, orderNeeded:orderNeeded, onOrder:onOrder, cutsOf:cutsOf, toCut:toCut, quotesOf:quotesOf, quoteOf:quoteOf, quoteLines:quoteLines, quoteTotal:quoteTotal, quoteMessage:quoteMessage, quoteText:quoteText, quoteSubject:quoteSubject, quoteRef:quoteRef, quoteParts:quoteParts, quoteFeeNotice:quoteFeeNotice, fittingPackage:fittingPackage, jobFees:jobFees, wordsOf:wordsOf, DEFAULT_TERMS:DEFAULT_TERMS, DEFAULT_PREP:DEFAULT_PREP, quoteRows:quoteRows, PRICE_DEFAULTS:PRICE_DEFAULTS, PRICE_FIELDS:PRICE_FIELDS, PRICE_PLAIN:PRICE_PLAIN, priceList:priceList, discountsOf:discountsOf, floorKind:floorKind, choiceOf:choiceOf, woodRooms:woodRooms, catalogue:catalogue, roomUnderlays:roomUnderlays, packPlan:packPlan, packSignature:packSignature, covClash:covClash, discounted:discounted, isFitting:isFitting, hasSize:hasSize, firstName:firstName, lastFindings:lastFindings, HSL_RE:HSL_RE, hslOf:hslOf, hslArea:hslArea, hslText:hslText, stairRun:stairRun, carpetPlan:carpetPlan, roomWidths:roomWidths, planFor:planFor, carpetGroups:carpetGroups, supplyPlan:supplyPlan, cutPlanSignature:cutPlanSignature, CUT_EXTRA:CUT_EXTRA, pricingOf:pricingOf, saleMissing:saleMissing,
@@ -2964,7 +3008,7 @@ VIEWS.today = function(){
     const feedbackPending=filter(jobsArr()).flatMap(job=>Object.values(job.customerFeedback||{}).filter(r=>r.needsFollowUp&&!r.reviewed).map(r=>({job,r})));
     const completed=filter(jobsArr()).filter(j=>j.status==='done'&&j.completionNotice&&!j.completionNotice.reviewed);
     const fitterIssues=open.filter(j=>j.ret==='needed'||j.fitterWork?.shopAttention||j.fitterWork?.notificationIssue||Object.values(j.fitterWork?.issues||{}).some(x=>x.state!=='resolved'));
-    const emailIssues=filter(jobsArr()).filter(j=>j.status!=='cancelled'&&(j.collectionEmailIssue||j.thankYouIssue||j.fittingReminderIssue||j.estimatorReminderIssue||j.measureBookedIssue||acceptanceEmailProblem(j)));
+    const emailIssues=filter(jobsArr()).filter(j=>j.status!=='cancelled'&&(j.collectionEmailIssue||j.thankYouIssue||j.fittingReminderIssue||j.estimatorReminderIssue||j.measureBookedIssue||j.saleBookedIssue||acceptanceEmailProblem(j)));
     const conf=filter(confirmJobs()),failed=failedMsgs().filter(x=>visible(x.job)),act=filter(actNowJobs()),att=filter(attentionJobs()),inbox=inboxList(),toOrd=filter(toOrderJobs()),onOrd=filter(onOrderJobs()),cuts=cutAll().filter(x=>visible(x.job));
     const stockAlarms=open.filter(j=>L.stockAlarm(j,t)).sort((a,b)=>String(a.date).localeCompare(String(b.date))),stockRisk=open.filter(j=>L.supplierRisk(j,t)&&!L.stockAlarm(j,t));
     /* supplier orders that exist but have not gone to the supplier: made automatically at the sale, or saved by hand and never sent */
@@ -2976,7 +3020,7 @@ VIEWS.today = function(){
     const todayJobs=open.filter(j=>j.diary&&j.date===t),visits=[];open.forEach(j=>L.preOf(j).filter(v=>v.status==='booked'&&v.date===t).forEach(v=>visits.push({job:j,v})));
     const secs={},section=(title,rows,render,id)=>secs[id]=rows.length?h('section',{class:'sec',id},h('h2',{text:title+' · '+rows.length}),h('div',{class:'list'},rows.map(render))):null;
     const slotRow=x=>h('button',{type:'button',class:'row',onclick:()=>openSheet(x.job.id)},h('div',{},h('b',{text:((x.job.customer||{}).name||'No name')+' · '+(x.job.ref||'')}),h('p',{text:x.label+' '+L.fmtDay(x.date)+' · '+(x.who||'Nobody assigned')+' has not sent the customer a time slot'})));
-    const groups={price:[section('Measured jobs to price',price,priceRow,'priceSec')],send:[section('Customer emails needing attention',emailIssues,j=>h('div',{class:'row'},jobRow(j),h('p',{text:[j.collectionEmailIssue,j.fittingReminderIssue,j.estimatorReminderIssue,j.measureBookedIssue,j.thankYouIssue,acceptanceEmailProblem(j)].filter(Boolean).join(' ' )})),'thanksSec'),section('Quotes to send',unsent,quotedRow,'quotedSec'),section('Booking confirmations',conf,confirmRow,'confirmSec')],follow:[section('Quotes needing a call or action',chase,quotedRow,'chaseSec'),section('Time slots overdue: chase the fitter or estimator',ring,slotRow,'ringSec'),section('Visited, no sizes or order yet',noOrder,jobRow,'noOrderSec'),secs.waitingBox=waiting.length>chase.length?h('details',{},h('summary',{text:'Quotes waiting for a reply · '+(waiting.length-chase.length)}),section('Not due a follow-up yet',waiting.filter(j=>L.quoteWait(j,t).state==='waiting'),quotedRow,'waitingSec')):null],attention:[section('Stock not in — job due within 3 days',stockAlarms,j=>{const a=L.stockAlarm(j,t);return h('div',{class:'row'},jobRow(j),h('p',{text:'The '+a.what+' '+a.when+'. Check with the supplier today. The job may need moved.'}),...a.lines.map(l=>h('div',{},h('p',{text:L.fmtQty(L.supplyOf(l).outstanding,l.unit)+' of '+l.title+' still to come'+(l.supplier?' from '+l.supplier:'')+' · expected '+(l.due?L.fmtDay(l.due):'not confirmed')}),btn(l.deliveryId?'Open supplier order':'Record supplier order',()=>l.deliveryId?openDelivery(l.deliveryId):orderDialog({jobId:j.id,lineK:l.k}),'sm'))));},'stockAlarmSec'),section('Supplier orders to send',ordersToSend,d=>h('div',{class:'row static act'},h('div',{class:'grow'},h('div',{class:'who',text:d.supplier+'  '+(d.orderRef||'')}),L.dLines(d).map(l=>h('div',{class:'sub',text:L.fmtQty(l.qty,l.unit)+' of '+l.title+(l.jobId?' for '+(l.jobName||'a job')+' '+(l.jobRef||''):' for shop stock')})),h('div',{class:'meta'},chip(d.auto?'Made automatically. Not sent to the supplier yet':'Saved, not sent to the supplier yet','bad'),d.supplierEmail?null:chip('No order email saved for this supplier','warn'))),h('div',{class:'bar'},btn('Check and send',()=>openDelivery(d.id),'sm pri'))),'sendOrderSec'),section('Supplier stock missing — fitting within 7 days',stockRisk,j=>h('div',{class:'row'},jobRow(j),...L.supplierMissing(j).map(l=>h('div',{},h('p',{text:l.title+' · expected '+(l.due?L.fmtDay(l.due):'not confirmed')}),btn(l.deliveryId?'Update delivery / chase supplier':'Record supplier order',()=>l.deliveryId?openDelivery(l.deliveryId):orderDialog({jobId:j.id,lineK:l.k}),'sm')))),'supplierRiskSec'),section('Customer feedback needing follow-up',feedbackPending,x=>h('div',{class:'row'},h('div',{},h('b',{text:x.r.rating+'/5 · '+x.r.fitter+' · '+x.job.ref}),h('p',{text:x.r.comment||'Customer requested contact'})),btn('Review feedback',()=>go('feedback'),'sm')),'feedbackSec'),section('Completed fittings — customer signed',completed,j=>h('div',{class:'row'},h('div',{},h('b',{text:(j.customer?.name||'Customer')+' · '+j.ref}),h('p',{text:'Signed '+whenText(j.doneAt)+' · '+j.fitter}),h('small',{text:'Customer signature saved. Open the job to review the record and thank-you email.'}),signoffFlags(j).length?h('p',{class:'banner warn',text:'Check this sign-off with the customer: '+signoffFlags(j).join(' ')}):null),h('div',{class:'bar'},btn('View signed job',()=>openSheet(j.id),'sm'),btn('Mark completion reviewed',async()=>{try{await runCmd('completion.review',{jobId:j.id});}catch(e){dbFail(e);}},'sm'))),'completedFittingsSec'),section('Quotes accepted online — sales to arrange',online,j=>h('div',{class:'row'},h('div',{},h('b',{text:(j.customer||{}).name+' · '+L.quoteRef(j,L.quoteOf(j))}),h('p',{text:'Accepted '+whenText(j.customerAcceptance.at)+' · '+L.money(j.customerAcceptance.total)}),h('small',{text:'Confirm the order and materials payment before booking fitting.'})),h('div',{class:'bar'},btn('Arrange order',()=>acceptDialog(j),'sm pri'),btn('Open job',()=>openSheet(j.id),'sm'))),'onlineAcceptedSec'),section('Fitter / estimator diary changes',moves,x=>h('div',{class:'row'},h('div',{},h('b',{text:(x.job.customer||{}).name+' · '+x.e.byName}),h('p',{text:L.fmtDay(x.e.from)+' → '+L.fmtDay(x.e.date)+' · '+x.e.slot}),h('p',{text:'Reason: '+(x.e.reason||x.e.note)}),h('small',{text:x.e.at})),h('div',{class:'bar'},btn('Open job',()=>openSheet(x.job.id),'sm'),btn('Mark reviewed',async()=>{try{await S.cap.work(x.visit?'visitReview':'reviewMove',{jobId:x.job.id,event:x.id});}catch(e){dbFail(e);}},'sm'))),'fitterMovesSec'),section('Fitter tasks and approvals',fitterIssues,j=>h('div',{class:'row'},h('div',{},h('b',{text:(j.customer?.name||'Customer')+' · '+j.ref}),h('p',{text:j.fitterWork?.shopAttention||j.retWhy||j.fitterWork?.notificationIssue||'Outstanding fitter tasks'}),h('small',{text:'Incomplete fitting: payment must wait until the agreed work is complete.'})),btn('Open job',()=>openSheet(j.id),'sm')),'fitterTasksSec'),section('Failed or uncertain messages',failed,failedRow,'attentionFailedSec'),section('Sent back from site',act,actRow,'actSec'),secs.inboxSec=h('section',{class:'sec',id:'inboxSec'},h('h2',{},'New from website · '+inbox.length,btn('Check now',refreshInbox,'sm')),S.inbox.state==='error'?h('p',{text:S.inbox.msg}):null,listOf(inbox.map(inboxRow),S.inbox.state==='loading'?'Checking website orders':'No website orders waiting','')),section('Jobs needing attention',att,jobRow,'attentionSec'),section('Checks outstanding',held,checkRow,'checksSec'),section('Ready to book in',ready,jobRow,'readySec'),section('To order',toOrd,orderRow,'orderSec'),section('On order / arrivals to check',onOrd,onOrderRow,'onOrderSec'),section('Warehouse cutting',cuts,x=>cutRow(x,true),'cutSec'),section('Payments outstanding',owed,jobRow,'owedSec'),section('Tasks due',tasks,taskRow,'tasksSec')]};
+    const groups={price:[section('Measured jobs to price',price,priceRow,'priceSec')],send:[section('Customer emails needing attention',emailIssues,j=>h('div',{class:'row'},jobRow(j),h('p',{text:[j.collectionEmailIssue,j.fittingReminderIssue,j.estimatorReminderIssue,j.measureBookedIssue,j.saleBookedIssue,j.thankYouIssue,acceptanceEmailProblem(j)].filter(Boolean).join(' ' )})),'thanksSec'),section('Quotes to send',unsent,quotedRow,'quotedSec'),section('Booking confirmations',conf,confirmRow,'confirmSec')],follow:[section('Quotes needing a call or action',chase,quotedRow,'chaseSec'),section('Time slots overdue: chase the fitter or estimator',ring,slotRow,'ringSec'),section('Visited, no sizes or order yet',noOrder,jobRow,'noOrderSec'),secs.waitingBox=waiting.length>chase.length?h('details',{},h('summary',{text:'Quotes waiting for a reply · '+(waiting.length-chase.length)}),section('Not due a follow-up yet',waiting.filter(j=>L.quoteWait(j,t).state==='waiting'),quotedRow,'waitingSec')):null],attention:[section('Stock not in — job due within 3 days',stockAlarms,j=>{const a=L.stockAlarm(j,t);return h('div',{class:'row'},jobRow(j),h('p',{text:'The '+a.what+' '+a.when+'. Check with the supplier today. The job may need moved.'}),...a.lines.map(l=>h('div',{},h('p',{text:L.fmtQty(L.supplyOf(l).outstanding,l.unit)+' of '+l.title+' still to come'+(l.supplier?' from '+l.supplier:'')+' · expected '+(l.due?L.fmtDay(l.due):'not confirmed')}),btn(l.deliveryId?'Open supplier order':'Record supplier order',()=>l.deliveryId?openDelivery(l.deliveryId):orderDialog({jobId:j.id,lineK:l.k}),'sm'))));},'stockAlarmSec'),section('Supplier orders to send',ordersToSend,d=>h('div',{class:'row static act'},h('div',{class:'grow'},h('div',{class:'who',text:d.supplier+'  '+(d.orderRef||'')}),L.dLines(d).map(l=>h('div',{class:'sub',text:L.fmtQty(l.qty,l.unit)+' of '+l.title+(l.jobId?' for '+(l.jobName||'a job')+' '+(l.jobRef||''):' for shop stock')})),h('div',{class:'meta'},chip(d.auto?'Made automatically. Not sent to the supplier yet':'Saved, not sent to the supplier yet','bad'),d.supplierEmail?null:chip('No order email saved for this supplier','warn'))),h('div',{class:'bar'},btn('Check and send',()=>openDelivery(d.id),'sm pri'))),'sendOrderSec'),section('Supplier stock missing — fitting within 7 days',stockRisk,j=>h('div',{class:'row'},jobRow(j),...L.supplierMissing(j).map(l=>h('div',{},h('p',{text:l.title+' · expected '+(l.due?L.fmtDay(l.due):'not confirmed')}),btn(l.deliveryId?'Update delivery / chase supplier':'Record supplier order',()=>l.deliveryId?openDelivery(l.deliveryId):orderDialog({jobId:j.id,lineK:l.k}),'sm')))),'supplierRiskSec'),section('Customer feedback needing follow-up',feedbackPending,x=>h('div',{class:'row'},h('div',{},h('b',{text:x.r.rating+'/5 · '+x.r.fitter+' · '+x.job.ref}),h('p',{text:x.r.comment||'Customer requested contact'})),btn('Review feedback',()=>go('feedback'),'sm')),'feedbackSec'),section('Completed fittings — customer signed',completed,j=>h('div',{class:'row'},h('div',{},h('b',{text:(j.customer?.name||'Customer')+' · '+j.ref}),h('p',{text:'Signed '+whenText(j.doneAt)+' · '+j.fitter}),h('small',{text:'Customer signature saved. Open the job to review the record and thank-you email.'}),signoffFlags(j).length?h('p',{class:'banner warn',text:'Check this sign-off with the customer: '+signoffFlags(j).join(' ')}):null),h('div',{class:'bar'},btn('View signed job',()=>openSheet(j.id),'sm'),btn('Mark completion reviewed',async()=>{try{await runCmd('completion.review',{jobId:j.id});}catch(e){dbFail(e);}},'sm'))),'completedFittingsSec'),section('Quotes accepted online — sales to arrange',online,j=>h('div',{class:'row'},h('div',{},h('b',{text:(j.customer||{}).name+' · '+L.quoteRef(j,L.quoteOf(j))}),h('p',{text:'Accepted '+whenText(j.customerAcceptance.at)+' · '+L.money(j.customerAcceptance.total)}),h('small',{text:'Confirm the order and materials payment before booking fitting.'})),h('div',{class:'bar'},btn('Arrange order',()=>acceptDialog(j),'sm pri'),btn('Open job',()=>openSheet(j.id),'sm'))),'onlineAcceptedSec'),section('Fitter / estimator diary changes',moves,x=>h('div',{class:'row'},h('div',{},h('b',{text:(x.job.customer||{}).name+' · '+x.e.byName}),h('p',{text:L.fmtDay(x.e.from)+' → '+L.fmtDay(x.e.date)+' · '+x.e.slot}),h('p',{text:'Reason: '+(x.e.reason||x.e.note)}),h('small',{text:x.e.at})),h('div',{class:'bar'},btn('Open job',()=>openSheet(x.job.id),'sm'),btn('Mark reviewed',async()=>{try{await S.cap.work(x.visit?'visitReview':'reviewMove',{jobId:x.job.id,event:x.id});}catch(e){dbFail(e);}},'sm'))),'fitterMovesSec'),section('Fitter tasks and approvals',fitterIssues,j=>h('div',{class:'row'},h('div',{},h('b',{text:(j.customer?.name||'Customer')+' · '+j.ref}),h('p',{text:j.fitterWork?.shopAttention||j.retWhy||j.fitterWork?.notificationIssue||'Outstanding fitter tasks'}),h('small',{text:'Incomplete fitting: payment must wait until the agreed work is complete.'})),btn('Open job',()=>openSheet(j.id),'sm')),'fitterTasksSec'),section('Failed or uncertain messages',failed,failedRow,'attentionFailedSec'),section('Sent back from site',act,actRow,'actSec'),secs.inboxSec=h('section',{class:'sec',id:'inboxSec'},h('h2',{},'New from website · '+inbox.length,btn('Check now',refreshInbox,'sm')),S.inbox.state==='error'?h('p',{text:S.inbox.msg}):null,listOf(inbox.map(inboxRow),S.inbox.state==='loading'?'Checking website orders':'No website orders waiting','')),section('Jobs needing attention',att,jobRow,'attentionSec'),section('Checks outstanding',held,checkRow,'checksSec'),section('Ready to book in',ready,jobRow,'readySec'),section('To order',toOrd,orderRow,'orderSec'),section('On order / arrivals to check',onOrd,onOrderRow,'onOrderSec'),section('Warehouse cutting',cuts,x=>cutRow(x,true),'cutSec'),section('Payments outstanding',owed,jobRow,'owedSec'),section('Tasks due',tasks,taskRow,'tasksSec')]};
     const select=(k,sec)=>{selected=k;draw();(sec&&body.querySelector('#'+sec)||body.querySelector('#workList'))?.scrollIntoView({behavior:'smooth',block:'start'});};
     /* a few named jobs on each coloured card, so the shop can see who is waiting without opening a list */
     const who=j=>[(j.customer||{}).name||'No name',j.ref].filter(Boolean).join(', '),area=j=>String((j.customer||{}).postcode||'').trim().split(/\s+/)[0];
@@ -4734,13 +4778,15 @@ function acceptDialog(job,preferredType){
   function paint(it){
     const e = it.el; if (!e) return;
     const u = unitsOf10(it), ok = canStock(it);
-    if(it.pack&&it.ch.internalId&&!it.ch.variantId){e.st.textContent='Supplier product — stock has not been counted. Order these packs in.';e.stock.disabled=true;e.order.disabled=false;e.order.className=it.how==='order'?'on':'';e.hint.textContent='The quoted pack quantity and colour carry into To order.';return;}
+    /* the choice between our stock and ordering in is only put to staff when there is stock to choose */
+    if(e.seg)e.seg.hidden=!ok;
+    if(it.pack&&it.ch.internalId&&!it.ch.variantId){e.st.className='st';e.st.textContent='Not a stock item: it is ordered in from the supplier with this sale.';e.stock.disabled=true;e.order.disabled=false;e.order.className=it.how==='order'?'on':'';e.hint.textContent='';return;}
     if(it.pack){
-      e.st.className='st'+(ok?' ok':it.look==='loading'?'':' bad');
-      e.st.textContent=it.look==='loading'?'Checking pack stock in Shopify':it.look==='fail'?'Stock check failed. '+it.err:it.look==='none'?'The quoted variant no longer exists. Review the quote before continuing.':!it.tracked?'Stock count is unverified. Order these packs in.':ok?'In stock: '+it.free+' packs available.':it.free+' packs available; '+u+' required. Order it in.';
+      e.st.className='st'+(ok?' ok':it.look==='fail'||it.look==='none'?' bad':'');
+      e.st.textContent=it.look==='loading'?'Checking pack stock in Shopify':it.look==='fail'?'Stock check failed. '+it.err:it.look==='none'?'The quoted variant no longer exists. Review the quote before continuing.':!it.tracked?'Not counted in our stock: it is ordered in with this sale.':ok?'In stock: '+it.free+' packs available.':it.free>0?'Only '+it.free+' packs in our stock and '+u+' are needed: it is ordered in with this sale.':'Not in our stock: it is ordered in with this sale.';
       if(it.look==='fail')e.st.append(btn('Check again',()=>look(it),'sm'));
       e.stock.disabled=!ok;e.stock.className=it.how==='stock'&&ok?'on':'';e.order.disabled=it.look!=='ok';e.order.className=it.how==='order'?'on':'';
-      e.hint.textContent=it.how==='stock'?'These exact packs will be reserved in Shopify and added to the picking list.':it.how==='order'?'The product and pack quantity carry into To order. The job stays held until received and checked.':'';return;
+      e.hint.textContent=it.how==='stock'&&ok?'These exact packs will be reserved in Shopify and added to the picking list.':it.how==='order'&&ok?'The product and pack quantity carry into To order. The job stays held until received and checked.':'';return;
     }
     e.st.className = 'st' + (it.look === 'loading' ? '' : ok ? ' ok' : ' bad'); e.st.replaceChildren();
     if (it.look === 'loading') add(e.st, [h('span', {class:'spin'}), ' Checking our rolls in Shopify']);
@@ -4752,7 +4798,7 @@ function acceptDialog(job,preferredType){
     else add(e.st, ['Only ' + L.fmtQty(Math.max(0, it.free), 'm') + ' free on our rolls. It has to be ordered in. ', btn('Check again', () => look(it), 'sm')]);
     e.stock.disabled = !ok; e.stock.className = it.how === 'stock' && ok ? 'on' : ''; e.order.className = it.how === 'order' ? 'on' : '';
     e.hint.textContent = it.how === 'stock' && ok ? 'Reserved in Shopify when you save, then it goes straight to the warehouse’s cutting list.'
-      : it.how === 'order' ? 'Matching received leftovers are used first when saved. Only the shortfall goes to To order; the job stays held until stock arrives.' : it.look === 'loading' ? '' : 'Choose where it is coming from.';
+      : it.how === 'order' ? 'Matching received leftovers are used first when saved. Only the shortfall goes to To order; the job stays held until stock arrives.' : '';
   }
   async function look(it){
     it.look = 'loading'; paint(it);
@@ -4774,7 +4820,25 @@ function acceptDialog(job,preferredType){
   const postcodeReady=()=>/^[A-Z]{1,2}[0-9][A-Z0-9]?\s*[0-9][A-Z]{2}$/i.test(c.postcode||'');
   const locationBox=h('div',{class:'card'},h('h3',{text:'2. Confirm the customer postcode'}),field('Customer postcode — find our next visit to the area',postcode),field('Customer address',address),h('p',{class:'small',text:'Check this customer’s postcode against the selected fitter’s diary. You will see their nearby work and available days. Same area does not automatically mean spare capacity.'}));
   const anyOrder = () => items.some(it => it.how === 'order');
-  const qFit = L.quoteFitting(q), qTotal = L.quoteTotal(q);
+  const qFit = L.quoteFitting(q);
+  /* the only two things the customer is asked here: lifting and taking away the old floor, and moving furniture. The
+     quote usually holds both answers. A change re-prices on the spot from the quote's own rates. */
+  const A0 = L.saleAsked(q), A = {uplift:A0.uplift, furniture:A0.furniture};
+  let sale = L.saleAnswers(job, q, null);
+  const qNow = () => sale.quote || q, totalNow = () => L.quoteTotal(qNow());
+  const askBox = h('div', {class:'card', id:'accAsk', hidden:true}), payBox = h('div', {id:'accPay'});
+  function drawPay(){ payBox.replaceChildren(...[].concat(quoteLineRows(qNow(), false)), h('div', {class:'qtotal'}, h('span', {text:'Total'}), h('b', {class:'num', id:'accTotal', text:L.money(totalNow())}))); }
+  function drawAsk(){
+    const fit = F.type === 'Fitting'; askBox.hidden = !fit; sale = L.saleAnswers(job, q, fit ? A : null);
+    const row = (key, id, ask) => { const on = fit && A[key], add = sale.added.find(x => x.key === key), off = L.round2(sale.removed.filter(x => x.key === key).reduce((t, x) => t + x.price, 0));
+      const pick = v => () => { if (F.saved || F.busy) return; A[key] = v; drawAsk(); };
+      const note = on && A0[key] ? 'Already on the quote.' : on && add ? 'Adds ' + L.money(add.price) + ' to the price.' : !on && A0[key] ? 'Takes ' + L.money(off) + ' off the price.' : '';
+      return h('div', {class:'accitem'}, h('b', {text:ask}), h('div', {class:'seg', id:id}, h('button', {type:'button', id:id + 'Yes', class:on ? 'on' : '', onclick:pick(true)}, 'Yes'), h('button', {type:'button', id:id + 'No', class:on ? '' : 'on', onclick:pick(false)}, 'No')),
+        note ? h('p', {class:'small', id:id + 'Note', style:'font-weight:600', text:note}) : null); };
+    askBox.replaceChildren(...[h('h3', {text:'Two things to ask the customer'}), row('uplift', 'accUplift', 'Do they want us to lift and take away the old flooring?'), row('furniture', 'accFurn', 'Do they want us to move furniture?'),
+      sale.problems.length ? h('p', {class:'small', id:'accAskBad', style:'font-weight:700;color:var(--bad)', text:sale.problems.join(' ')}) : null].filter(Boolean));
+    drawPay(); drawSplit();
+  }
   /* Each line of the quote is goods, a service, or an accessory. An accessory either comes from a Shopify product that
      staff choose here, in which case it is reserved on the same draft as the carpet and comes off Shopify stock once,
      when the order is fulfilled there; or it is not a Shopify stock item and is only picked. Nothing is matched to a
@@ -4782,7 +4846,7 @@ function acceptDialog(job,preferredType){
   const needs = L.quoteNeeds(job, q), needBox = h('div', {id:'accNeeds'});
   needs.forEach((n, i) => {
     if (n.kind === 'goods'){ needBox.append(h('div', {class:'accitem'}, h('b', {text:n.label}), h('p', {class:'small muted', text:/carpet/i.test(n.label) ? 'Supplied by the carpet above.' : 'Supplied by what is put on the job.'}))); return; }
-    n.src = n.find && S.cap.mcp ? '' : 'none'; n.cands = []; n.units = 1;
+    n.src = 'none'; n.cands = []; n.units = 1; if (n.kind === 'pick' && !(n.qty > 0)) n.qty = 1;
     const kind = h('select', {class:'in', id:'accNeedKind' + i, 'aria-label':'What ' + n.label + ' is'}, h('option', {value:'pick', text:'To be picked and checked', selected:n.kind === 'pick'}), h('option', {value:'service', text:'A service: no stock needed', selected:n.kind === 'service'}));
     const qty = h('input', {class:'in', id:'accNeedQty' + i, type:'number', min:'0', step:'0.1', inputmode:'decimal', value:String(n.qty), 'aria-label':'How much ' + n.label});
     const unit = h('select', {class:'in', id:'accNeedUnit' + i, 'aria-label':'Unit for ' + n.label}, [['m²', 'm²'], ['metres', 'metres'], ['lengths', 'lengths'], ['cans', 'cans'], ['items', 'items']].map(u => h('option', {value:u[0], text:u[1], selected:n.unit === u[0]})));
@@ -4816,10 +4880,10 @@ function acceptDialog(job,preferredType){
     kind.addEventListener('input', () => sync(false)); src.addEventListener('input', () => sync(true)); units.addEventListener('input', () => sync(false));
     [qty, unit].forEach(el => el.addEventListener('input', () => sync(true)));
     needBox.append(h('div', {class:'accitem'}, h('b', {text:n.label + (n.sub ? ' · ' + n.sub : '')}), kind, row, box)); fill(); sync(true);
-    if (n.find && S.cap.mcp){
+    if (n.find && S.cap.mcp && n.pickId){
       n.looking = true; sync(false);
       sq(Q_SEARCH, {q:n.find}).then(d => { n.cands = []; ((d.products && d.products.nodes) || []).forEach(p => ((p.variants && p.variants.nodes) || []).forEach(v => n.cands.push({p:p, v:v}))); },
-        () => { n.cands = []; }).then(() => { n.looking = false; n.looked = true; n.src = n.pickId ? (n.cands.some(x => x.v.id === n.pickId && L.levelFigures(x.v).tracked) ? n.pickId : '') : n.cands.some(x => L.levelFigures(x.v).tracked) ? '' : 'none'; fill(); sync(true); });
+        () => { n.cands = []; }).then(() => { n.looking = false; n.looked = true; n.src = n.cands.some(x => x.v.id === n.pickId && L.levelFigures(x.v).tracked) ? n.pickId : 'none'; fill(); sync(true); if (n.variant && n.units > n.free){ n.src = 'none'; fill(); sync(true); } });
     }
   });
   const fitPay = h('input', {class:'in', id:'accFitPay', type:'number', min:'0', step:'0.01', inputmode:'decimal', value:qFit > 0 ? qFit.toFixed(2) : '', oninput:() => drawSplit()});
@@ -4827,11 +4891,12 @@ function acceptDialog(job,preferredType){
     h('p', {class:'small muted', text:qFit > 0 ? 'Pulled through from the Fitting line on the quote. The customer pays it straight to the fitter when the job is finished, so the shop does not collect it.' : 'There is no Fitting line on the quote. Type what the customer pays the fitter, or leave it empty.'}));
   const split = h('p', {class:'small', id:'accSplit', style:'font-weight:600', hidden:true});
   const fitAmount = () => (F.type === 'Fitting' ? L.round2(Number(fitPay.value) || 0) : 0);
-  function drawSplit(){ const fp = fitAmount(); split.hidden = !(fp > 0); split.textContent = fp > 0 ? L.money(fp) + ' of that is paid to the fitter on completion. To pay the shop: ' + L.money(L.round2(qTotal - fp)) + '.' : ''; }
+  function drawSplit(){ const fp = fitAmount(); split.hidden = !(fp > 0); split.textContent = fp > 0 ? L.money(fp) + ' of that is paid to the fitter on completion. To pay the shop: ' + L.money(L.round2(totalNow() - fp)) + '.' : ''; }
   /* a collection needs nothing more, a delivery needs its day, a fitting needs its fitter and then its day.
      Carpet that is being ordered in has no day yet: that is picked once its arrival date is known. */
   function drawWhen(){
     const t = F.type, ord = anyOrder(), fit = t === 'Fitting', del = t === 'Delivery';
+    drawAsk();
     locationBox.hidden=t==='Collection'||(fit&&!when.fitter());when.area.hidden=!(fit||del)||!postcodeReady()||(ord&&!fit)||(fit&&!when.fitter());when.who.hidden = !(fit || (del && !ord)); when.days.hidden = !(fit || (del&&!ord))||!postcodeReady()||(fit&&!when.fitter()); fitRow.hidden = !fit; drawSplit();
     if (ord || t === 'Collection') when.clear();
     revision.hidden=!((q.charges&&q.charges.orderType!==t)||(job.walkin&&((t!=='Fitting'&&qFit>0)||(t==='Fitting'&&qFit===0))));whenNote.hidden = !t;
@@ -4851,7 +4916,8 @@ function acceptDialog(job,preferredType){
     const stock = h('button', {type:'button', id:'accStock' + i, onclick:() => { if (canStock(it)){ it.how = 'stock'; paint(it); drawWhen(); } }}, 'From our stock'), order = h('button', {type:'button', id:'accOrder' + i, onclick:() => { it.how = 'order'; paint(it); drawWhen(); }}, 'Order it in');
     const len = h('input', {class:'in', id:'accLen' + i, type:'number', min:'0', step:it.pack?'1':'0.1', readOnly:!!it.pack, inputmode:'decimal', value:it.len, 'aria-label':(it.pack?'Quoted packs for ':'Length to cut in metres for ') + label(it),
       oninput:e => { it.len = e.target.value; if (it.how === 'stock' && !canStock(it)) it.how = ''; paint(it); }});
-    it.el = {st:st, hint:hint, stock:stock, order:order};
+    const seg = h('div', {class:'seg', id:'accSeg' + i, hidden:true}, stock, order);
+    it.el = {st:st, hint:hint, stock:stock, order:order, seg:seg};
     itemsBox.append(h('div', {class:'accitem'},
       h('b', {text:label(it)}),
       it.names.length ? h('p', {class:'small', text:'For ' + it.names.join(', ') + '.'}) : null,
@@ -4859,31 +4925,27 @@ function acceptDialog(job,preferredType){
       h('div', {class:'lenrow'}, h('span', {text:it.pack?'Packs from the quote':'Length to cut'}), len, h('span', {text:it.pack?'packs':'metres'})),
       it.stairs.length ? h('p', {class:'small', style:'font-weight:700', text:'The stairs are not in that length: ' + it.stairs.join('; ') + '. Add what they need to it.'}) : null,
       it.unfit.length ? h('p', {class:'small', style:'font-weight:700;color:var(--bad)', text:it.unfit.join(', ') + ' needs a join or a fitting review, so it is not in that length.'}) : null,
-      st, h('div', {class:'seg'}, stock, order), hint));
+      st, seg, hint));
     paint(it);
   });
   const who = h('input', {class:'in', id:'accBy', type:'text', placeholder:'Your first name', value:myName(), autocomplete:'off'});
   const save = btn('Save: the customer said yes', run, 'pri');
   async function run(){
     if (F.busy) return;
-    const name = who.value.trim();
+    const name = who.value.trim(), jobNow = sale.changed ? Object.assign({}, job, {rooms:sale.rooms}) : job, qn = qNow(), packsNow = qn.packs;
     if (!F.saved){
-      const errs = plan.problems.slice();if(q.charges&&q.charges.orderType!==F.type)errs.push('Review the quote for this order type so delivery and arrangement charges are correct.');if(F.type!=='Collection'&&!postcodeReady())errs.push('Enter the customer’s full postcode.');if(F.type!=='Collection'&&!c.address)errs.push('Enter the customer’s address.');if(F.type!=='Fitting'&&qFit>0)errs.push('This quote includes fitting. Review and save a supply-only quote before arranging collection or delivery.');
+      const errs = plan.problems.slice().concat(F.type === 'Fitting' ? sale.problems : []);if(q.charges&&q.charges.orderType!==F.type)errs.push('Review the quote for this order type so delivery and arrangement charges are correct.');if(F.type!=='Collection'&&!postcodeReady())errs.push('Enter the customer’s full postcode.');if(F.type!=='Collection'&&!c.address)errs.push('Enter the customer’s address.');if(F.type!=='Fitting'&&qFit>0)errs.push('This quote includes fitting. Review and save a supply-only quote before arranging collection or delivery.');
       if(flooring.length && !packSnapshot)errs.push('This older quote needs one review to save its product and pack quantities. Review and save the quote first.');
-      if(packSnapshot){errs.push(...packSnapshot.problems);if(packSnapshot.signature!==L.packSignature(job))errs.push('Flooring choices or sizes changed since this quote. Review and save a new quote first.');}
+      if(packSnapshot){errs.push(...packSnapshot.problems);if(packsNow.signature!==L.packSignature(jobNow))errs.push('Flooring choices or sizes changed since this quote. Review and save a new quote first.');}
       if(q.supply && JSON.stringify(q.supply)!==JSON.stringify(L.supplyPlan(job)))errs.push('The sizes or chosen carpet have changed since this quote. Review and save a new quote before accepting it.');
       if(!q.supply && runs.length)errs.push('This older quote has no saved stair cutting plan. Review and save a new quote before accepting it.');
       if (!F.type) errs.push('Choose fitting, delivery or collection.');
       else if (F.type !== 'Collection') when.problems(!anyOrder()).forEach(e => errs.push(e));
-      if (F.type === 'Fitting' && (Number(fitPay.value) < 0 || fitAmount() > qTotal)) errs.push('The fitting total cannot be more than the quote.');
+      if (F.type === 'Fitting' && (Number(fitPay.value) < 0 || fitAmount() > totalNow())) errs.push('The fitting total cannot be more than the quote.');
       needs.forEach(n => {
         if (n.kind !== 'pick') return; const what = n.label.toLowerCase() + (n.sub ? ' ' + n.sub : '');
-        if (!(n.qty > 0)) errs.push('Say how much ' + what + ' the job needs.');
-        if (n.looking) errs.push('Still looking in Shopify for the ' + what + '. Try again in a moment.');
-        else if (n.pickId && (!n.variant || n.variant.v.id !== n.pickId)) errs.push('The quoted product for ' + what + ' could not be verified. Review the quote before changing the product.');
-        else if (n.src === '') errs.push('Say where the ' + what + ' comes from: choose the product, or say it is not a stock item.');
-        else if (n.variant && !(n.units > 0)) errs.push('Say how many to take from stock for the ' + what + '.');
-        else if (n.variant && n.units > n.free) errs.push('Only ' + n.free + ' of ' + variantTitle(n.variant.p, n.variant.v) + ' free in Shopify.');
+        if (n.looking) errs.push('Still checking our stock for the ' + what + '. Try again in a moment.');
+        else if (n.variant && (!(n.units > 0) || n.units > n.free)){ n.variant = null; n.src = 'none'; }   /* not enough in stock to reserve: it is picked and checked instead */
       });
       items.forEach(it => {
         const u = unitsOf10(it);
@@ -4898,27 +4960,37 @@ function acceptDialog(job,preferredType){
       if (errs.length){ s.say(errs.join(' '), true); return; }
     }
     F.busy = true; save.disabled = true; myName(name);
+    const bondedItem = it => { const ch = b.choices.find(x => x.k === it.ch.k) || it.ch, k = L.floorKind(ch.title, ch.type); return !!it.pack && !!k.wood; };
+    const woodOrdered = items.find(it => it.how === 'order' && bondedItem(it)) || null, isGlue = n => n.kind === 'pick' && /glue/i.test(n.label) && !/spray/i.test(n.label);
+    const glueWith = woodOrdered ? needs.filter(isGlue) : [], glueNote = glueWith.length ? ' · plus ' + glueWith.map(n => n.label.toLowerCase() + ' for ' + L.fmtQty(n.qty, n.unit)).join(' and ') + ', ordered with it' : '';
     const lines = items.map(it => { const stock = it.how === 'stock', pv = it.pv;
-      if(it.pack)return {key:it.key,kind:'stock',onQuote:true,internalId:it.ch.internalId||'',internalKey:it.ch.internalKey||'',variantId:it.ch.variantId,title:it.ch.title,sub:it.cov+' m² per pack',unit:'packs',roll:false,cov:it.cov,ppm:0,unitPrice:pv?Number(pv.v.price)||0:0,price:0,qty:String(Number(it.len)),available:it.free,tracked:it.tracked,source:stock?'stock':'supplier',supplier:it.ch.internalId?.startsWith('furlong-')?'Furlong':'',due:'',rooms:it.names.join(', ')};
+      if(it.pack)return {key:it.key,kind:'stock',onQuote:true,internalId:it.ch.internalId||'',internalKey:it.ch.internalKey||'',variantId:it.ch.variantId,title:it.ch.title,sub:it.cov+' m² per pack'+(it===woodOrdered?glueNote:''),unit:'packs',roll:false,cov:it.cov,ppm:0,unitPrice:pv?Number(pv.v.price)||0:0,price:0,qty:String(Number(it.len)),available:it.free,tracked:it.tracked,source:stock?'stock':'supplier',supplier:it.ch.internalId?.startsWith('furlong-')?'Furlong':'',due:'',rooms:it.names.join(', ')};
       return {key:it.key, kind:'stock', onQuote:true, variantId:pv ? pv.v.id : '', title:stock ? variantTitle(pv.p, pv.v) : (pv ? pv.p.title : it.ch.title) + ' · ' + it.w + 'm wide', sub:'', unit:'m', roll:true, widthM:it.w, cov:0, ppm:0,
         unitPrice:pv ? Number(pv.v.price) || 0 : 0, price:0, qty:String(Number(it.len)), available:it.free, tracked:it.tracked, source:stock ? 'stock' : 'supplier', supplier:'', due:'', cuts:it.cuts, rooms:it.names.concat(it.stairs.length ? ['the stairs'] : []).join(', ')}; })
-      .concat(needs.filter(n => n.kind !== 'goods' || true).map(n => n.kind === 'pick' && n.variant
+      .concat(needs.filter(n => !sale.removed.some(x => x.label === n.label)).map(n => glueWith.includes(n) ? {key:uid(), kind:'other', title:n.label, sub:'Ordered with ' + woodOrdered.ch.title + ': not picked from the shop', price:n.price, qty:1}
+          : n.kind === 'pick' && n.variant
           ? {key:uid(), kind:'stock', acc:true, source:'stock', variantId:n.variant.v.id, title:variantTitle(n.variant.p, n.variant.v), rooms:n.rooms||'',sub:'for ' + n.label.toLowerCase() + (n.sub ? ' ' + n.sub : '') + ', ' + L.fmtQty(n.qty, n.unit) + ' needed', unit:L.accUnit(n.variant.v.title), roll:false, cov:0, ppm:0,
               unitPrice:Number(n.variant.v.price) || 0, price:n.price, qty:String(n.units), available:n.free, tracked:true, label:n.label, needQty:n.qty, needUnit:n.unit}
-          : n.kind === 'pick' ? {key:uid(), kind:'pick', rooms:n.rooms||'',title:n.label, sub:n.sub || '', qty:n.qty, unit:n.unit, price:n.price} : {key:uid(), kind:'other', title:n.label, price:n.price, qty:1}));
+          : n.kind === 'pick' ? {key:uid(), kind:'pick', rooms:n.rooms||'',title:n.label, sub:n.sub || '', qty:n.qty, unit:n.unit, price:n.price} : {key:uid(), kind:'other', title:n.label, price:n.price, qty:1}))
+      .concat(sale.added.map(x => ({key:uid(), kind:'other', title:x.label, price:x.price, qty:1})));
     const day = F.type === 'Collection' || anyOrder() ? '' : when.date(), fitter = F.type === 'Collection' || (F.type === 'Delivery' && anyOrder()) ? '' : when.fitter();
     const ctx = {customer:c, lines:lines, note:'Quote accepted. Job ' + (job.ref || '') + ' in IFD Shop Operations. The prices are the quote the customer agreed.' + (fitAmount() > 0 ? ' Fitting of ' + L.money(fitAmount()) + ' is paid by the customer direct to the fitter and is not part of this sale.' : ''), type:F.type, date:day, fitterDue:fitAmount()};
     try {
       if (!F.saved){ F.saved = await reserveInShopify(ctx, s.say, true); dialog.querySelectorAll('input,select,textarea,button').forEach(el => { if (el !== save) el.disabled = true; }); }
       s.say('Saving the job');
-      const draft = F.saved.draft, startN = L.linesOf(job).reduce((mx, l) => Math.max(mx, l.n || 0), 0), total = L.quoteTotal(q);
-      const patch = {customer:c,type:F.type, fitter:fitter, date:day, slot:'', diary:false, diaryAuto:true, fitterDue:fitAmount(), lines:toJobLines(lines, startN, draft ? draft.name : ''), total:total, accepted:{at:nowISO(), by:S.me.id || '', byName:name, q:q.k, total:total, type:F.type, packs:packSnapshot || null}};
+      const draft = F.saved.draft, startN = L.linesOf(job).reduce((mx, l) => Math.max(mx, l.n || 0), 0), total = L.quoteTotal(qn), qk = sale.changed ? 'q' + uid() : q.k;
+      const patch = {customer:c,type:F.type, fitter:fitter, date:day, slot:'', diary:false, diaryAuto:true, fitterDue:fitAmount(), lines:toJobLines(lines, startN, draft ? draft.name : ''), total:total, accepted:{at:nowISO(), by:S.me.id || '', byName:name, q:qk, total:total, type:F.type, packs:packsNow || null}};
+      /* the customer's answers at the counter: the rooms carry them, and the price they agreed is kept as its own quote */
+      if (sale.changed){ patch.rooms = sale.rooms; patch.quotes = {}; patch.quotes[qk] = Object.assign({}, sale.quote, {at:nowISO(), by:S.me.id || '', byName:name}); }
+      const asked = sale.changed ? ' Answered at the counter: ' + sale.added.map(x => x.label + ' added, ' + L.money(x.price)).concat(sale.removed.map(x => x.label + ' taken off, ' + L.money(x.price))).join('; ') + '.' : '';
       if (draft){ patch.drafts = {}; patch.drafts[L.gidNum(draft.id)] = {id:draft.id, name:draft.name, closed:false}; }
       const say = list => list.map(l => L.fmtQty(unitsOf(l),l.unit)+' of '+l.title+(l.surplusCode?' ['+l.surplusCode+']':'')).join(', '), fromStock=lines.filter(l=>l.kind==='stock'&&l.source==='stock'), toOrder=lines.filter(l=>l.kind==='stock'&&l.source==='supplier');
       await patchJob(job.id, patch, 'The customer said yes to the quote of ' + L.money(total) + '. Taken by ' + name + '. ' + F.type + (fitter ? ' with ' + fitter : '') + (day ? ' on ' + L.fmtDay(day) : F.type === 'Collection' ? '' : ', day to be picked once the carpet’s arrival date is in') + '.'
         + (fitAmount() > 0 ? ' Fitting total of ' + L.money(fitAmount()) + ' to be paid to the fitter on completion.' : '')
-        + (fromStock.length ? ' From our stock, reserved in Shopify' + (draft ? ' on draft ' + draft.name : '') + ' and sent for preparation: ' + say(fromStock) + '.' : '') + (toOrder.length ? ' To be ordered in: ' + say(toOrder) + '.' : ''));
-      closeModal(); toast(F.saved.warn || (toOrder.length ? 'Saved. Now put the order in and enter its details' : fromStock.length ? 'Saved. Products are reserved and on the preparation lists' : 'Saved'), !!F.saved.warn);
+        + (fromStock.length ? ' From our stock, reserved in Shopify' + (draft ? ' on draft ' + draft.name : '') + ' and sent for preparation: ' + say(fromStock) + '.' : '') + (toOrder.length ? ' To be ordered in: ' + say(toOrder) + '.' : '') + asked);
+      closeModal();
+      saleBookedBox({name:c.name || '', ref:job.ref || '', total:total, type:F.type, fitter:fitter, date:day, email:String(c.email || '').trim(), phone:c.phone || '', warn:F.saved.warn || '',
+        next:[fromStock.length ? 'Reserved from our stock and on the preparation lists: ' + say(fromStock) + '.' : '', toOrder.length ? 'To be ordered in: ' + say(toOrder) + '.' : '', F.type !== 'Collection' && !day ? 'Pick the ' + (F.type === 'Fitting' ? 'fitting' : 'delivery') + ' day once the arrival date is in.' : ''].filter(Boolean)});
     } catch (e){
       F.busy = false; save.disabled = false;
       if (F.saved) s.say('Shopify has the sale' + (F.saved.draft ? ' as ' + F.saved.draft.name : '') + ', but the job did not save here. Press the button again to finish.', true);
@@ -4928,18 +5000,33 @@ function acceptDialog(job,preferredType){
   const dialog = dlg('The customer said yes', h('div', {class:'sec', id:'acceptForm'},
     h('div', {class:'card tight'}, h('b', {text:(c.name || 'No name') + '  ' + (job.ref || '')}), h('p', {class:'small muted', text:'Quote of ' + L.money(L.quoteTotal(q)) + ' from ' + (q.byName || 'the shop') + '.'})),
     h('div', {class:'card'}, h('h3', {}, 'How are they getting it?'), typeSeg,revision),when.who,locationBox,h('div',{class:'card'},whenNote,when.area,when.days,fitRow),
+    askBox,
     h('div', {class:'card'}, h('h3', {}, 'Flooring from the quote'),
       takeDone() ? null : h('p', {class:'small muted', text:'Awaiting opening stocktake: the stock figures shown here are not confirmed yet.'}),
       items.length ? itemsBox : h('p', {class:'muted', id:'accNone', text:carpetRooms.length ? 'No carpet was picked for this job when the measure was booked, so there is nothing to allocate here. Add it on the job with Add items once this is saved.' : 'There is no carpet on this job.'}),
       items.length && loose.length ? h('p', {class:'small', style:'font-weight:700', text:'No carpet was picked for ' + loose.join(', ') + '. Add it on the job with Add items once this is saved.'}) : null,
       flooring.length ? h('p', {class:'small', id:'accFlooring', text:packSnapshot?'Products, whole-pack quantities and coverage are carried from the saved quote.':'Review and save this older quote once to capture its flooring products and pack quantities.'}) : null),
-    h('div', {class:'card'}, h('h3', {}, 'What else has to be got ready'),
-      h('p', {class:'small muted', text:'Underlay, gripper, door bars and the like have to be picked and checked before the job is ready. Fitting and other services need no stock.'}), needBox),
-    h('div', {class:'card'}, h('h3', {}, 'What they are paying'), quoteLineRows(q, false),
-      h('div', {class:'qtotal'}, h('span', {text:'Total'}), h('b', {class:'num', id:'accTotal', text:L.money(L.quoteTotal(q))})), split),
+    h('div', {class:'card'}, h('h3', {}, 'What they are paying'), payBox, split),
     field('Your name', who), s.box), [btn('Cancel', closeModal), save]);
   openModal(dialog);
   items.forEach(look);
+}
+/* ---------- "that is booked in": what the shop sees the moment a sale is saved, in place of the screen just closing ---------- */
+function saleBookedBox(x){
+  const testing = (S.msgCfg || {}).testOnly !== false, mobile = /^(\+?44|0)7\d{9}$/.test(String(x.phone || '').replace(/[^\d+]/g, ''));
+  const how = x.type === 'Fitting' ? 'Fitting' + (x.fitter ? ' with ' + x.fitter : '') + (x.date ? ' on ' + L.fmtDay(x.date) : ', day still to be picked')
+    : x.type === 'Delivery' ? 'Delivery' + (x.date ? ' on ' + L.fmtDay(x.date) : ', day still to be picked') : 'Collection from the shop';
+  openModal(dlg('Sale booked in', h('div', {class:'sec booked', id:'saleBooked'},
+    h('div', {class:'booked-top'}, h('span', {class:'booked-tick', 'aria-hidden':'true', text:'✓'}), h('div', {}, h('h3', {text:'Thank you, that’s booked in.'}), h('p', {text:[x.name, x.ref, L.money(x.total)].filter(Boolean).join(' · ')}), h('p', {text:how}))),
+    h('p', {class:'subh', text:'What the customer gets'}),
+    h('ul', {class:'booked-next'},
+      x.email ? h('li', {}, 'An email straight away to say their order is booked in, sent to ', h('b', {text:x.email}), '.') : h('li', {text:'No email, because no email address was taken. Add one on the job if they have one.'}),
+      x.email ? h('li', {text:mobile ? 'A text to say the email has been sent and to check their junk folder.' : 'No text about the email, because the number taken is not a mobile.'}) : null),
+    x.next.length ? h('p', {class:'subh', text:'What happens next in the shop'}) : null,
+    x.next.length ? h('ul', {class:'booked-next'}, x.next.map(t => h('li', {text:t}))) : null,
+    x.warn ? h('p', {class:'small', id:'saleBookedWarn', style:'font-weight:700;color:var(--bad)', text:x.warn}) : null,
+    testing ? h('p', {class:'small muted', text:'Messages are still in test mode, so nothing goes out to customers until that is switched off.'}) : null),
+    [btn('Done', closeModal, 'pri')], true));
 }
 /* ---------- order details for carpet that is being ordered in ----------
    The job is held where it is until this is filled in: who it is ordered from and the day it is due to arrive. */
@@ -6777,7 +6864,7 @@ function toJobLines(lines, startN, draftName){
   lines.forEach(l => {
     n++; const k = 'l' + n + 'x' + uid().slice(-4);
     if (l.kind === 'pick'){ out[k] = {n:n, title:l.title, sub:l.sub || '', unit:l.unit || 'items', qty:L.round2(l.qty) || 1, price:L.round2(l.price), hold:'pick', state:'todo', picked:false, checked:false}; return; }
-    if (l.kind === 'other'){ out[k] = {n:n, title:l.title, sub:'', unit:'items', qty:Math.max(1, parseInt(l.qty, 10) || 1), hold:'none', price:lineTotal(l)}; return; }
+    if (l.kind === 'other'){ out[k] = {n:n, title:l.title, sub:l.sub || '', unit:'items', qty:Math.max(1, parseInt(l.qty, 10) || 1), hold:'none', price:lineTotal(l)}; return; }
     const base = {n:n, internalId:l.internalId||'', internalKey:l.internalKey||'', variantId:l.variantId, title:l.title, sub:l.sub || '', unit:l.unit, qty:unitsOf(l), price:lineTotal(l), state:'todo', picked:false, checked:false};
     if (l.roll && l.widthM > 0) base.w = l.widthM; else if (l.cov > 0) base.cov = l.cov;
     if (l.surplusCode) base.surplusCode = l.surplusCode;

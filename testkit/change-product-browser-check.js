@@ -37,7 +37,8 @@ const OUT = process.env.SHOTS || '';
     await page.locator('#accType').getByRole('button', {name:'Fitting', exact:true}).click(); await page.selectOption('#accFitter', 'Tess');
     await page.locator('#modal').getByRole('button', {name:'Later', exact:true}).click(); await page.locator('#modal .dstrip button:enabled').first().click(); await page.fill('#accBy', 'David Test');
     await page.getByRole('button', {name:'Save: the customer said yes', exact:true}).click();
-    await page.waitForFunction(() => document.querySelector('#modal').hidden, null, {timeout:15000}).catch(async () => { throw Error(await page.locator('#modal').innerText()); });
+    await page.waitForSelector('#saleBooked', {timeout:15000}).catch(async () => { throw Error(await page.locator('#modal').innerText()); });
+    await page.locator('#modal').getByRole('button', {name:'Done', exact:true}).click(); await page.waitForFunction(() => document.querySelector('#modal').hidden);
     const j = get(id); assert.equal(j.total, 911.96); assert.equal(j.fitterDue, 440); assert.equal(live(j).find(l => l.variantId === V701).hold, 'draft');
     return j;
   }
