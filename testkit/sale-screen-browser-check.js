@@ -94,6 +94,10 @@ const SHOTS = process.argv[2] || process.env.SHOTS || '';
   assert.equal(glue.hold, 'none', 'the glue is not a picking job for the warehouse'); assert.match(glue.sub, /Ordered with Harbour Engineered Oak Plank/); assert.ok(glue.price > 0);
   assert.equal(live(j).some(l => l.hold === 'pick' && /glue/i.test(l.title)), false);
   assert.equal(L.quotesOf(j).length, 1, 'nothing changed at the counter, so the quote stands as it was');
+  /* floor preparation: the shop's materials are picked from stock by the bag, and the labour goes to the fitter with the fitting */
+  const mat = live(j).find(l => /Floor preparation materials/.test(l.title)), lab = live(j).find(l => /Floor preparation labour/.test(l.title));
+  assert.equal(mat.hold, 'pick'); assert.equal(mat.qty, 3); assert.equal(mat.unit, 'bags'); assert.equal(mat.price, 180); assert.equal(lab.hold, 'none'); assert.equal(lab.price, 100);
+  assert.equal(j.fitterDue, 540, 'fitting £440 plus preparation labour £100 is what the customer pays the fitter'); assert.equal(L.shopTotal(j), L.round2(j.total - 540));
   assert.deepEqual(errors, []);
   console.log('PASS sale screen: two questions, no picking questions, glue ordered with engineered wood, booked-in box');
   await browser.close(); app.close(); fs.rmSync(dir, {recursive:true, force:true});

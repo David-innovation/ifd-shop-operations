@@ -41,20 +41,20 @@ const SHOTS = process.argv[2] || '', V701 = 'gid://shopify/ProductVariant/701';
   await open('hb1'); await sheet.getByRole('button', {name:'Price it', exact:true}).click();
   await page.waitForFunction(() => document.querySelector('#qcat0')?.textContent.includes('packs'));
   const prepRow = () => m.locator('.qrow, .qline, tr, .ln').filter({hasText:'Floor preparation'});
-  await page.waitForFunction(() => /Floor preparation/.test(document.querySelector('#quoteForm').innerText) && /herringbone × £14\.00/.test(document.querySelector('#quoteForm').innerText));
+  await page.waitForFunction(() => /Floor preparation/.test(document.querySelector('#quoteForm').innerText) && /herringbone × £9\.00/.test(document.querySelector('#quoteForm').innerText));
   const form1 = await m.locator('#quoteForm').innerText();
-  assert.match(form1, /20(\.00)? m² herringbone × £14\.00/); assert.match(form1, /Floor preparation is included as standard with every herringbone floor/);
-  const prepValue = async () => page.evaluate(() => { const rows = Array.from(document.querySelectorAll('#quoteForm input')); const i = rows.findIndex(x => /Floor preparation/.test(x.value || '') || /Floor preparation/.test(x.getAttribute('aria-label') || '')); const all = Array.from(document.querySelectorAll('#quoteForm input')).map(x => x.value); return all.includes('280.00') || all.includes('280'); });
-  assert.equal(await prepValue(), true, 'the preparation price is filled in: 20 m² at £14');
+  assert.match(form1, /20(\.00)? m² herringbone × £9\.00/); assert.match(form1, /3 bags of screed/); assert.match(form1, /20(\.00)? m² herringbone × £5\.00/); assert.match(form1, /paid to the fitter/i); assert.match(form1, /Floor preparation is included as standard with every herringbone floor/);
+  const prepValue = async () => page.evaluate(() => { const rows = Array.from(document.querySelectorAll('#quoteForm input')); const i = rows.findIndex(x => /Floor preparation/.test(x.value || '') || /Floor preparation/.test(x.getAttribute('aria-label') || '')); const all = Array.from(document.querySelectorAll('#quoteForm input')).map(x => x.value); return (all.includes('180.00') || all.includes('180')) && (all.includes('100.00') || all.includes('100')); });
+  assert.equal(await prepValue(), true, 'the preparation prices are filled in: 20 m² at £9 materials and £5 labour');
   if (SHOTS){ await m.locator('#qprepOff').scrollIntoViewIfNeeded(); await page.evaluate(() => { const b = document.querySelector('#qprepOff'); let p = b.parentElement; while (p && p !== document.body){ if (p.scrollHeight > p.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(p).overflowY)){ p.scrollTop += b.getBoundingClientRect().top - p.getBoundingClientRect().top - p.clientHeight / 2; break; } p = p.parentElement; } }); await page.waitForTimeout(200); fs.mkdirSync(SHOTS, {recursive:true}); await page.screenshot({path:path.join(SHOTS, 'herringbone-price-with-prep.png')}); }
 
   /* 3. one press takes it off when the floor is already prepared, and one puts it back */
   await m.locator('#qprepOff').click(); await page.waitForFunction(() => !!document.querySelector('#qprepWaived'));
   assert.equal(get('hb1').noPrep, true); assert.equal(await prepValue(), false, 'no preparation on the price now');
-  const form2 = await m.locator('#quoteForm').innerText(); assert.match(form2, /Floor preparation is off this quote: the floor has already been prepared/); assert.doesNotMatch(form2, /herringbone × £14\.00/); assert.doesNotMatch(form2, /included as standard with every herringbone floor/);
+  const form2 = await m.locator('#quoteForm').innerText(); assert.match(form2, /Floor preparation is off this quote: the floor has already been prepared/); assert.doesNotMatch(form2, /herringbone × £9\.00|herringbone × £5\.00|Floor preparation labour/); assert.doesNotMatch(form2, /included as standard with every herringbone floor/);
   if (SHOTS){ await m.locator('#qprepWaived').scrollIntoViewIfNeeded(); await page.waitForTimeout(200); await page.screenshot({path:path.join(SHOTS, 'herringbone-prep-taken-off.png')}); }
-  await m.locator('#qprepOn').click(); await page.waitForFunction(() => !document.querySelector('#qprepWaived') && /herringbone × £14\.00/.test(document.querySelector('#quoteForm').innerText));
-  assert.equal(get('hb1').noPrep, false); await page.waitForFunction(() => Array.from(document.querySelectorAll('#quoteForm input')).some(x => x.value === '280.00' || x.value === '280'));
+  await m.locator('#qprepOn').click(); await page.waitForFunction(() => !document.querySelector('#qprepWaived') && /herringbone × £9\.00/.test(document.querySelector('#quoteForm').innerText));
+  assert.equal(get('hb1').noPrep, false); await page.waitForFunction(() => Array.from(document.querySelectorAll('#quoteForm input')).some(x => x.value === '180.00' || x.value === '180'));
   await m.getByRole('button', {name:'Cancel', exact:true}).click().catch(() => page.keyboard.press('Escape'));
 
   /* 4. the estimator is told what to say, as a pop-up the first time and a note that stays; he is asked to assign nothing */

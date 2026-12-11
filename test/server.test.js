@@ -774,11 +774,11 @@ test('catalogue pricing: each line worked out from the measure, Shopify’s pric
     const eng = t => mJob({r1:Object.assign({n:1, name:'Lounge', len:5, wid:4, area:20, spec:cs('flooring')}, vr)}, [{k:'c1', title:t, variantId:'gid://shopify/ProductVariant/702', unit:'packs'}]);
     const engG = {c1:{ppm:68.78, cov:1.2, pack:82.54, type:'Real Wood Flooring'}}, keys = (job, g) => L.quoteRows(job, g).map(r => r.key + (r.must ? '!' : '')).join(',');
     const e1 = L.catalogue(eng('Harbour Engineered Herringbone'), {}, engG, {});
-    assert.strictEqual(e1.flooring.amount, 1568.26); assert.strictEqual(e1.fitting.amount, 600); assert.strictEqual(e1.glue.amount, 220); assert.strictEqual(e1.prep.amount, 280); assert.match(e1.prep.text, /home check/);
-    assert.strictEqual(keys(eng('Harbour Engineered Herringbone')), 'flooring,fitting,glue!,prep!');
+    assert.strictEqual(e1.flooring.amount, 1568.26); assert.strictEqual(e1.fitting.amount, 600); assert.strictEqual(e1.glue.amount, 220); assert.strictEqual(e1.prep.amount, 180); assert.strictEqual(e1.prepLabour.amount, 100); assert.match(e1.prep.text, /home check/);
+    assert.strictEqual(keys(eng('Harbour Engineered Herringbone')), 'flooring,fitting,glue!,prep!,prepLabour!');
     // told as wood by its Shopify product type when the name does not say so
     const e2 = L.catalogue(eng('Windsor Natural Oak'), {}, engG, {}); assert.strictEqual(e2.fitting.amount, 440); assert.strictEqual(e2.glue.amount, 220);
-    assert.strictEqual(keys(eng('Windsor Natural Oak')), 'flooring,fitting'); assert.strictEqual(keys(eng('Windsor Natural Oak'), engG), 'flooring,fitting,glue!,prep!');
+    assert.strictEqual(keys(eng('Windsor Natural Oak')), 'flooring,fitting'); assert.strictEqual(keys(eng('Windsor Natural Oak'), engG), 'flooring,fitting,glue!,prep!,prepLabour!');
     const e3 = L.catalogue(eng('Heritage Oak 14mm Chevron Engineered'), {}, engG, {}).fitting; assert.strictEqual(e3.amount, 600); assert.match(e3.text, /Engineered chevron/);
     assert.strictEqual(L.floorKind('Frostwood Oak 6.5mm Unilin Straight Waterproof Click Vinyl', 'LVT Flooring').wood, false); assert.strictEqual(L.floorKind('Frostwood Oak 6.5mm Unilin Straight Waterproof Click Vinyl', 'LVT Flooring').lvt, true);
     // ---- the price list: the owner's figures replace the defaults one by one, and a bad figure falls back to the default
