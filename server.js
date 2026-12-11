@@ -187,7 +187,7 @@ function create(opts){
       const c = store.collPath(body.coll); if (!c || !body.data || typeof body.data !== 'object') return fail(res, 400, 'invalid_argument', 'Bad path.');
       if(c==='leads')return fail(res,403,'use_command','Use Sales leads.');
       if(c==='deliveries')supplierMail.guard(body.data);
-      const id = st.newId(), d = store.docPath(c + '/' + id); if(c==='jobs')cmds.guardJobWrite(d,body.data,true,user);st.setDoc(d, body.data); st.audit(user.id, 'add', d.path); broadcast(c); if(c==='jobs')autoOrders.jobSaved(id); return send(res, 200, {id:id});
+      const id = st.newId(), d = store.docPath(c + '/' + id); if(c==='jobs')cmds.guardJobWrite(d,body.data,true,user);st.setDoc(d, body.data); st.audit(user.id, 'add', d.path); broadcast(c); if(c==='jobs'){autoOrders.jobSaved(id);cmds.measureBooked(id);} return send(res, 200, {id:id});
     }
     const d = store.docPath(body.path); if (!d) return fail(res, 400, 'invalid_argument', 'Bad path.');
     if(d.coll==='leads')return fail(res,403,'use_command','Use Sales leads to preserve contact history.');
@@ -199,10 +199,10 @@ function create(opts){
     /* money, messages and cutting have rules of their own, so these plain routes may not change them */
     if ((what === 'set' || what === 'update') && d.coll === 'jobs') cmds.guardJobWrite(d, body.data, what === 'set', user);
     if ((what === 'set' || what === 'update') && d.path === 'settings/main') cmds.guardSettings(d, body.data, what === 'set', user);
-    if (what === 'set'){ st.setDoc(d, body.data); cmds.reconcile(d); st.audit(user.id, 'set', d.path); broadcast(d.coll); if(d.coll==='jobs')autoOrders.jobSaved(d.id); return send(res, 200, {ok:true}); }
+    if (what === 'set'){ st.setDoc(d, body.data); cmds.reconcile(d); st.audit(user.id, 'set', d.path); broadcast(d.coll); if(d.coll==='jobs'){autoOrders.jobSaved(d.id);cmds.measureBooked(d.id);} return send(res, 200, {ok:true}); }
     if (what === 'update'){
       if (!st.updateDoc(d, body.data)) return fail(res, 404, 'invalid_argument', 'That record does not exist.');
-      cmds.reconcile(d); st.audit(user.id, 'update', d.path); broadcast(d.coll); if(d.coll==='jobs')autoOrders.jobSaved(d.id); return send(res, 200, {ok:true});
+      cmds.reconcile(d); st.audit(user.id, 'update', d.path); broadcast(d.coll); if(d.coll==='jobs'){autoOrders.jobSaved(d.id);cmds.measureBooked(d.id);} return send(res, 200, {ok:true});
     }
     fail(res, 404, 'not_found', 'Not found.');
   }
@@ -515,7 +515,7 @@ function create(opts){
     if(p==='/api/supplier-ranges'&&req.method==='GET')return send(res,200,{rows:require('./lib/supplier-ranges').list()});
     if(p==='/api/sales-leads'&&req.method==='GET')return send(res,200,salesLeads.list(user));
     if(p==='/api/sales-leads'&&req.method==='POST')return send(res,200,salesLeads.action(user,await readJson(req)));
-    if(p==='/api/sales-leads/convert'&&req.method==='POST')return send(res,200,salesLeads.convert(user,await readJson(req)));
+    if(p==='/api/sales-leads/convert'&&req.method==='POST'){const converted=salesLeads.convert(user,await readJson(req));cmds.measureBooked();return send(res,200,converted);}
     if(p==='/api/text-credit'&&req.method==='GET')return send(res,200,textCredit.status());
     if(p==='/api/text-credit'&&req.method==='POST')return send(res,200,await textCredit.check());
     if(p==='/api/supplier-mail'&&req.method==='POST'){const b=await readJson(req);if(['contacts','contact.save'].includes(b.action))return send(res,200,supplierMail.contacts(b,user));if(b.action==='send')return send(res,200,await supplierMail.send(b,user));if(b.action==='settle')return send(res,200,supplierMail.settle(b,user));if(['placed','eta'].includes(b.action))return send(res,200,supplierMail.record(b,user));if(b.action==='draft')return send(res,200,supplierMail.draft(b,user));if(b.action==='enable')return send(res,200,await supplierMail.enable(b,user));if(b.action==='check')return send(res,200,await supplierMail.poll());return fail(res,400,'invalid_argument','Unknown supplier action.');}

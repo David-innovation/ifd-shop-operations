@@ -91,8 +91,9 @@ const { chromium } = require(process.env.PLAYWRIGHT || '/opt/npm-tools/node_modu
   assert.doesNotMatch(staffSheet, /Send time slot|Could not reach them|Ring the customer|Arrival time not confirmed/);
   /* the owner can still step in */
   await page.evaluate(() => { location.hash = '#jobs'; }); await page.locator('#view .row').filter({hasText:'Mrs Campbell'}).first().click();
-  await page.waitForFunction(() => !document.querySelector('#modal').hidden); assert.match(await modal.innerText(), /Arrival time not confirmed/);
-  await modal.getByRole('button', {name:'Not now', exact:true}).click(); assert.equal(await page.locator('#sheet').getByRole('button', {name:'Send time slot', exact:true}).count(), 1);
+  /* ...from the job itself: the "ring the customer" pop-up belongs on the fitter's or estimator's own page and never comes up on the shop's screens, the owner's included */
+  await page.waitForFunction(() => !document.querySelector('#sheet').hidden && /Mrs Campbell/.test(document.querySelector('#sheet').innerText)); await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => document.querySelector('#modal').hidden), true, 'no pop-up for the owner either'); assert.equal(await page.locator('#sheet').getByRole('button', {name:'Send time slot', exact:true}).count(), 1);
   assert.deepEqual(errors, [], 'no page errors');
   await browser.close(); app.close(); fs.rmSync(dir, {recursive:true, force:true}); console.log('START SCREEN BROWSER CHECK: ALL PASS (start screen, Find a customer, time slots off the shop sign-in)');
 })().catch(e => { console.error('FAILED:', e.stack || e.message); process.exit(1); });
