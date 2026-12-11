@@ -25,7 +25,7 @@ function create(opts){
   const appBody = fs.readFileSync(path.join(__dirname, 'app', 'ifd-shop-operations.html'), 'utf8');
   /* which build of the screens this is, so a screen left open can tell when it has been replaced */
   const VERSION = crypto.createHash('sha256').update(appBody + pub('shim.js')).digest('hex').slice(0, 12);
-  const appHtml = () => SKEL + '<meta name="ifd-version" content="' + VERSION + '">' + ['walkin-measures.js','walkin-stairs-core.js','walkin-stairs.js','shim.js','reschedule.js'].map(name=>'<script>'+(name==='walkin-stairs-core.js'?fs.readFileSync(path.join(__dirname,'lib','walkin-stairs.js'),'utf8'):name==='walkin-measures.js'?fs.readFileSync(path.join(__dirname,'lib','walkin-measures.js'),'utf8'):pub(name)).replace(/<\/script/gi,'<\\/script')+'</script>').join('') + '<script src="/slot-alerts.js" defer></script><script src="/trade-link.js" defer></script><script src="/inbox-alert.js" defer></script><script src="/buying-link.js" defer></script><script src="/fitting-team-link.js" defer></script></head><body>' + appBody + '</body></html>';
+  const appHtml = () => SKEL + '<meta name="ifd-version" content="' + VERSION + '">' + ['walkin-measures.js','walkin-stairs-core.js','walkin-stairs.js','shim.js','reschedule.js'].map(name=>'<script>'+(name==='walkin-stairs-core.js'?fs.readFileSync(path.join(__dirname,'lib','walkin-stairs.js'),'utf8'):name==='walkin-measures.js'?fs.readFileSync(path.join(__dirname,'lib','walkin-measures.js'),'utf8'):pub(name)).replace(/<\/script/gi,'<\\/script')+'</script>').join('') + '<script src="/slot-alerts.js" defer></script><script src="/trade-link.js" defer></script><script src="/inbox-alert.js" defer></script><script src="/buying-link.js" defer></script><script src="/fitting-team-link.js" defer></script><script src="/low-stock-link.js" defer></script></head><body>' + appBody + '</body></html>';
   const db = st.db;
   /* the same rules the screens use, and the two ways a message can leave: the text service and the mail server */
   const L = rules.load(appBody);
@@ -125,6 +125,8 @@ function create(opts){
   const supplierMail=require('./lib/supplier-mail').make({st,L,env,now,broadcast,mailer});supplierMail.start();
   /* supplier orders make themselves when a sale leaves something to order in; three days out, missing stock raises a to-do */
   const autoOrders=require('./lib/auto-orders').make({st,L,shop,now,broadcast,log});if(env.AUTO_ORDERS!=='off')autoOrders.start();
+  /* stocked products running low are reordered: 10 boxes, or the last 5 m of a roll */
+  const lowStock=require('./lib/low-stock').make({st,L,shop,now,broadcast,autoOrders,log,...(opts.lowStockPauseMs!=null?{pauseMs:opts.lowStockPauseMs}:{})});if(env.AUTO_ORDERS!=='off')lowStock.start();
   const fitterMessages=require('./lib/fitter-messages').make({st,users:()=>q.users.all(),now,broadcast});
   const performance=require('./lib/fitter-performance').make({st,users:()=>q.users.all(),now,mailer,broadcast});performance.start();
   const appointments = require('./lib/appointments').make({st,cmds,users:()=>q.users.all(),now,L,broadcast,copies:signoffCopy});
@@ -288,6 +290,7 @@ function create(opts){
     if(p==='/fitting-team-link.js')return send(res,200,pub('fitting-team-link.js'),{'content-type':'text/javascript; charset=utf-8'});
     if(p==='/buying-link.js')return send(res,200,pub('buying-link.js'),{'content-type':'text/javascript; charset=utf-8'});
     if(p==='/inbox-alert.js')return send(res,200,pub('inbox-alert.js'),{'content-type':'text/javascript; charset=utf-8'});
+    if(p==='/low-stock-link.js')return send(res,200,pub('low-stock-link.js'),{'content-type':'text/javascript; charset=utf-8'});
     if (p === '/reschedule.js') return send(res,200,pub('reschedule.js'),{'content-type':'text/javascript; charset=utf-8'});
     if (p === '/estimator-tools.js') return send(res,200,pub('estimator-tools.js'),{'content-type':'text/javascript; charset=utf-8'});
     if (p === '/room-drawing-model.js') return send(res,200,fs.readFileSync(path.join(__dirname,'lib/room-drawing.js')),{"content-type":"text/javascript; charset=utf-8"});
@@ -464,6 +467,9 @@ function create(opts){
     if(p==='/api/roll-ends'&&req.method==='POST')return send(res,200,await rollEnds.create(user,await readJson(req)));
     if(p==='/api/roll-ends/inspect'&&req.method==='GET')return send(res,200,await rollEnds.inspect(user,url.searchParams.get('variant')));
     if(p==='/clearance'||p.startsWith('/api/clearance')){if(!shopUser)return fail(res,403,'forbidden','Shop access required.');try{if(p==='/clearance'&&req.method==='GET')return page(res,pub('clearance.html'));if(p==='/api/clearance'&&req.method==='GET')return send(res,200,await clearance.list(user));if(p==='/api/clearance/receive'&&req.method==='POST')return send(res,200,await clearance.receive(user,await readJson(req)));if(p==='/api/clearance/reconcile'&&req.method==='POST')return send(res,200,await clearance.reconcile(user,await readJson(req)));}catch(e){return fail(res,e.status||409,'clearance',e.message);}return fail(res,405,'method','Not allowed.');}
+    if(p==='/low-stock'&&req.method==='GET'){if(!shopUser)return fail(res,403,'forbidden','Shop access required.');return page(res,pub('low-stock.html'));}
+    if(p==='/api/low-stock'&&req.method==='GET')return send(res,200,lowStock.list(user));
+    if(p==='/api/low-stock'&&req.method==='POST'){const b=await readJson(req);if(b.action==='check'){if(!shopUser)return fail(res,403,'forbidden','Shop access required.');await lowStock.scan();return send(res,200,lowStock.list(user));}return send(res,200,await lowStock.act(user,b));}
     if(p==='/goods-in'&&req.method==='GET'){if(!shopUser&&user.role!=='warehouse')return fail(res,403,'forbidden','Warehouse access required.');return page(res,pub('goods-in.html'));}
     if(p==='/api/goods-in'&&req.method==='GET')return send(res,200,goodsIn.list(user));
     if(p==='/api/goods-in/search'&&req.method==='GET')return send(res,200,await goodsIn.find(user,url.searchParams.get('q'),url.searchParams.get('after')));
@@ -556,7 +562,7 @@ function create(opts){
   const backupBeat=setInterval(()=>backup.tick().catch(()=>{}),Number(env.BACKUP_CHECK_MS)||600000);backupBeat.unref();
   const costBeat=setInterval(()=>{try{financePrivacy.make({st,L,now}).refresh();}catch(e){log('Owner cost refresh failed');}},60000);costBeat.unref();
   const beat = setInterval(() => listeners.forEach(r => { try { r.write(': keep\n\n'); } catch (e) {} }), 25000); beat.unref();
-  return { server, store:st, backup, ensureUser, version:VERSION, rules:L, commands:cmds, autoOrders, supplierMail, dropLive(){ listeners.forEach(r => { try { r.end(); } catch (e) {} }); listeners.clear(); }, close(){ textCredit.stop();trade.close(); clearInterval(beat); clearInterval(backupBeat); clearInterval(costBeat); clearInterval(teamBeat); cmds.stop(); supplierMail.stop(); autoOrders.stop(); operationsInbox.stop(); performance.stop(); listeners.forEach(r => { try { r.end(); } catch (e) {} }); server.closeAllConnections && server.closeAllConnections(); server.close(); st.close(); },
+  return { server, store:st, backup, ensureUser, version:VERSION, rules:L, commands:cmds, autoOrders, supplierMail, lowStock, dropLive(){ listeners.forEach(r => { try { r.end(); } catch (e) {} }); listeners.clear(); }, close(){ textCredit.stop();trade.close(); clearInterval(beat); clearInterval(backupBeat); clearInterval(costBeat); clearInterval(teamBeat); cmds.stop(); supplierMail.stop(); autoOrders.stop(); lowStock.stop(); operationsInbox.stop(); performance.stop(); listeners.forEach(r => { try { r.end(); } catch (e) {} }); server.closeAllConnections && server.closeAllConnections(); server.close(); st.close(); },
     /* for the owner's tools and the tests */
     disableUser(id){ const u = q.userById.get(id); if (u){ q.setUser.run(u.name, u.role, 0, id); q.dropSessionsOf.run(id); } } };
 }

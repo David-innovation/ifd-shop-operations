@@ -564,7 +564,7 @@ window.IFDLogic = (function(){
     if (unit === 'packs') return q + (q === 1 ? ' pack' : ' packs');
     if (unit === 'm²') return round2(q) + ' m²';
     if (unit === 'metres') return round2(q) + ' m';
-    if (unit === 'rolls' || unit === 'boxes' || unit === 'lengths' || unit === 'tubs'){ var one = {rolls:'roll', boxes:'box', lengths:'length', tubs:'tub'}[unit]; return q + ' ' + (q === 1 ? one : unit); }
+    if (unit === 'rolls' || unit === 'boxes' || unit === 'lengths' || unit === 'tubs' || unit === 'pallets'){ var one = {rolls:'roll', boxes:'box', lengths:'length', tubs:'tub', pallets:'pallet'}[unit]; return q + ' ' + (q === 1 ? one : unit); }
     return String(q);
   }
   function ppmOf(product){ try { return Number(JSON.parse(product.ppm.value).amount) || 0; } catch (e) { return 0; } }
@@ -2973,7 +2973,8 @@ VIEWS.today = function(){
     const ext=window.ifdToday||{},quiet=[inbox.length||S.inbox?.state==='error'?shopRow('New from website',inbox.length||null,'green',inbox.length?'Review':'Could not check',()=>select('inbox')):null,
       tasks.length?shopRow('Tasks due',tasks.length,'blue','Open',()=>select('tasks')):null,
       ext.inbox>0?shopRow('Shop inbox',ext.inbox,'grey','Open',()=>{location.href='/inbox';}):null,
-      ext.teams>0?shopRow('Fitting team reviews',ext.teams,'amber','Open',()=>{location.href='/fitting-teams';}):null].filter(Boolean);
+      ext.teams>0?shopRow('Fitting team reviews',ext.teams,'amber','Open',()=>{location.href='/fitting-teams';}):null,
+      ext.low>0?shopRow('Low stock',ext.low,'amber','Open',()=>{location.href='/low-stock';}):null].filter(Boolean);
     /* the full list keeps every section and its buttons, the urgent kinds first */
     const ORDER=['stockAlarmSec','sendOrderSec','supplierRiskSec','feedbackSec','completedFittingsSec','onlineAcceptedSec','fitterMovesSec','fitterTasksSec','attentionFailedSec','actSec','attentionSec','priceSec','thanksSec','quotedSec','confirmSec','chaseSec','ringSec','noOrderSec','waitingBox','inboxSec','checksSec','readySec','orderSec','onOrderSec','cutSec','owedSec','tasksSec'];
     const titles={all:'Everything waiting',inbox:'New from website',tasks:'Tasks due'},picked=selected==='all'?ORDER.map(id=>secs[id]).filter(Boolean):selected?[secs[selected+'Sec']].filter(Boolean):[];
@@ -7201,7 +7202,7 @@ function productFinder(id, onPick, allow){
 VIEWS.deliveries = function(){
   const search=h('input',{class:'in',type:'search',placeholder:'Enter order reference, job reference or customer name','aria-label':'Find delivery reference'}),mailStatus=h('p',{class:'small'}),body = h('div', {style:'display:contents'});
   search.oninput=()=>draw();
-  async function mailCheck(action){mailStatus.textContent='Checking supplier mailbox…';try{const r=await supplierRequest({action,enabled:true});mailStatus.textContent=r.ok?'Supplier mailbox connected. '+r.matched+' new replies matched.':r.enabled===false?'Supplier-reply monitoring is off.':r.error||'Mailbox check is already running.';}catch(e){mailStatus.textContent=e.message;}}
+  async function mailCheck(action){mailStatus.textContent='Checking supplier mailbox…';try{const r=await supplierRequest({action,enabled:true});mailStatus.textContent=r.idle?'Reply monitoring is on. No sent order is waiting for a reply yet.':r.ok?'Supplier mailbox connected. '+r.matched+' new replies matched.':r.enabled===false?'Supplier-reply monitoring is off.':r.error||'Mailbox check is already running.';}catch(e){mailStatus.textContent=e.message;}}
   S.cap.db?.doc('settings/supplierMailStatus').get().then(r=>{if(r.exists){const d=r.data();mailStatus.textContent=d.ok?'Supplier mailbox last checked '+whenText(d.at):d.error;}}).catch(()=>{});
   function row(d){
     const st = L.deliveryState(d), live = st === 'due' || st === 'part', late = live && L.validISO(d.expected) && d.expected < L.todayISO(), trouble = L.deliveryTrouble(d), ls = L.dLines(d), forJobs = ls.filter(l => l.jobId).length;
@@ -7227,7 +7228,7 @@ VIEWS.deliveries = function(){
       h('section', {class:'sec'}, h('h2', {}, 'Expected', h('span', {text:String(live.length)})), listOf(live.map(row), 'No deliveries expected', 'Record each supplier order here, then check it off line by line when it arrives.')),
       ...(past.length ? [h('section', {class:'sec'}, h('h2', {}, 'Received and closed'), listOf(past.map(row), '', ''))] : []));
   }
-  return {nodes:[h('div', {class:'head'}, h('div', {}, h('h1', {text:'Deliveries'}), h('p', {text:'What is on order, what has arrived and where it was put.'})), h('div',{class:'bar'},h('a',{class:'btn pri',href:'/goods-in',text:'Receive a delivery'}),S.me.role==='owner'?h('a',{class:'btn',href:'/goods-in-office',text:'Owner stock costs & value'}):null,btn('Supplier contacts',()=>supplierContactsDialog(),'sm'),btn('New supplier order', () => orderDialog(), 'sm'))),search,h('div',{class:'bar'},S.me.role==='owner'?btn('Enable supplier-reply monitoring',()=>mailCheck('enable'),'sm'):null,btn('Check supplier replies now',()=>mailCheck('check'),'sm')),mailStatus,body], refresh:draw};
+  return {nodes:[h('div', {class:'head'}, h('div', {}, h('h1', {text:'Deliveries'}), h('p', {text:'What is on order, what has arrived and where it was put.'})), h('div',{class:'bar'},h('a',{class:'btn pri',href:'/goods-in',text:'Receive a delivery'}),S.me.role==='owner'?h('a',{class:'btn',href:'/goods-in-office',text:'Owner stock costs & value'}):null,h('a',{class:'btn sm',href:'/low-stock',text:'Low stock'}),btn('Supplier contacts',()=>supplierContactsDialog(),'sm'),btn('New supplier order', () => orderDialog(), 'sm'))),search,h('div',{class:'bar'},S.me.role==='owner'?btn('Enable supplier-reply monitoring',()=>mailCheck('enable'),'sm'):null,btn('Check supplier replies now',()=>mailCheck('check'),'sm')),mailStatus,body], refresh:draw};
 };
 function orderDialog(pre){
   if (!needDb()) return;
@@ -7334,7 +7335,7 @@ function drawDelivery(){
       h('p', {class:'muted', text:'Ordered ' + L.fmtQty(l.qty, l.unit) + '. Arrived ' + L.fmtQty(got, l.unit) + '. Still to come ' + L.fmtQty(out, l.unit) + '.'}),
       recs,
       matches.map(nd => h('div', {class:'banner info'}, h('p', {class:'grow', text:((nd.job.customer || {}).name || 'A job') + ' ' + (nd.job.ref || '') + ' is waiting for ' + L.fmtQty(nd.outstanding, nd.line.unit) + ' of this. It is not given to them unless you say so.'}), btn('Use ' + L.fmtQty(Math.min(nd.outstanding, out), l.unit) + ' for this job', () => useForJob(d, l, nd), 'sm'))),
-      open && out > 0 ? h('div', {class:'sec'},
+      open && out > 0 && l.reorderFor ? h('div', {class:'banner info'}, h('p', {text:'Low-stock reorder for the shop. When it arrives the warehouse books the real quantity in on Receive a delivery, as shop stock, and this ticks itself off.'})) : open && out > 0 ? h('div', {class:'sec'},
         h('div', {class:'grid3'}, field(l.unit==='m'?'Arrived, usable metres':'Arrived, usable', num('rcv-g-' + l.k, 'good')), field(l.unit==='m'?'Damaged metres':'Damaged', num('rcv-d-' + l.k, 'bad')), field('Where it is now', bay)),
         field('Wrong item, shortage or damage note', h('input', {class:'in', id:'rcv-n-' + l.k, type:'text', value:dr.note, oninput:e => { dr.note = e.target.value; }}))) : null);
   });
