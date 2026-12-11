@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const store=require('../lib/store'),{make}=require('../lib/auto-orders'),M=require('../lib/supplier-mail'),L=require('../lib/rules').load(fs.readFileSync(path.join(__dirname,'../app/ifd-shop-operations.html'),'utf8'));
+const store=require('../lib/store'),{make,supplierKey,orderingName}=require('../lib/auto-orders'),M=require('../lib/supplier-mail'),L=require('../lib/rules').load(fs.readFileSync(path.join(__dirname,'../app/ifd-shop-operations.html'),'utf8'));
 /* A sale that leaves something to order in makes its own supplier order, so nobody has to remember to. Three days before
    a fitting, delivery or collection, stock that has not arrived raises a to-do for the shop. */
 const V1='gid://shopify/ProductVariant/1',V2='gid://shopify/ProductVariant/2',V9='gid://shopify/ProductVariant/9';
@@ -27,8 +27,9 @@ test('a sale makes its own supplier orders: one per supplier, addressed, and not
  assert.deepEqual(x.asked,[[V1]],'Shopify is asked only for the product whose supplier is not already known');
  assert.deepEqual(await x.api.ensure('j1'),{made:0});await x.api.sweep();assert.equal(x.orders().length,2,'nothing is made twice');
  /* the email preview works on it straight away */
- const mail=M.make({st:x.st,L,env:{},now:()=>Date.parse('2026-12-11T10:05:00Z'),broadcast:()=>{}}),draft=mail.draft({id:orders[0].id},{id:'s',role:'shop'});
- assert.equal(draft.to,'orders@acme.example');assert.match(draft.body,/10 packs — Royal Oak HB 12mm — job M-J1/);assert.equal(draft.ref,orders[0].orderRef);
+ const mail=M.make({st:x.st,L,env:{},now:()=>Date.parse('2026-12-11T10:05:00Z'),broadcast:()=>{}}),typedKey=acme.find(l=>l.nameNeeded).k;assert.throws(()=>mail.draft({id:orders[0].id},{id:'s',role:'shop'}),e=>/Type the supplier’s own product name for Floor 2/.test(e.message),'our own name for a product never goes to a supplier unchecked');
+ const draft=mail.draft({id:orders[0].id,names:{[typedKey]:'Acme Classic Oak 8mm'}},{id:'s',role:'shop'});
+ assert.equal(draft.to,'orders@acme.example');assert.match(draft.body,/10 packs — Acme Classic Oak 8mm — job M-J1\n10 packs — Royal Oak HB 12mm — job M-J1/);assert.equal(draft.ref,orders[0].orderRef);
 }finally{x.close();}});
 test('later sales join the order until it is sent; after that a new order starts',async()=>{const x=setup();try{
  x.job('j1','Mrs Campbell',{a:x.line(1,{variantId:V1})});await x.api.ensure('j1');x.job('j2','Mr Reid',{a:x.line(1,{variantId:V2,qty:4})});await x.api.ensure('j2');
@@ -75,4 +76,14 @@ test('a supplier’s reply in their own words: the number and date are picked ou
  let d=x.st.getDoc('deliveries/o1').data;assert.equal(d.replyNeedsReview,true);assert.equal(d.expected,'','nothing is applied until the shop confirms');assert.deepEqual(d.mailReplies.k1.hint,{ref:'AL-448213',date:'2026-12-17'});assert.equal(x.get('j1').lines.a.due,'');
  mail.record({action:'eta',id:'o1',byName:'Trish',ref:'AL-448213',expected:'2026-12-17',reason:'Supplier reply'},u);
  d=x.st.getDoc('deliveries/o1').data;assert.deepEqual([d.replyNeedsReview,d.ref,d.expected,d.mailReplies.k1.state],[false,'AL-448213','2026-12-17','reviewed'],'saving the number and date is the review');assert.deepEqual([x.get('j1').lines.a.due,x.get('j1').lines.a.supplierReference],['2026-12-17','AL-448213']);
+}finally{x.close();}});
+test('one supplier under its different spellings is one order, and shop notes never become a supplier product name',async()=>{const x=setup();try{
+ assert.deepEqual(['Furlong','Furlong Flooring','Abingdon Flooring','Invictus / Associated Weavers','Associated Weavers','PlusFloor','Lifestyle Floors (Headlam)'].map(supplierKey),['furlong','furlong','abingdon','associated weavers','associated weavers','plusfloor','lifestyle']);
+ assert.equal(orderingName('Abingdon Velvet Dreams Cashmere'),'Abingdon Velvet Dreams Cashmere');assert.equal(orderingName('Kellars StepClick Smooth 7mm laminate, Meltem (SMT006)'),'Kellars StepClick Smooth 7mm laminate, Meltem (SMT006)');
+ for(const notes of ['Furlong Renaissance 2022 Combi Andromeda (1570). Invoice 8193288, cost 3.58/m2 ex VAT. 1 roll 5m x 11.2m (56m2).','Jupiter Twist Elite Carpet, Cosmic (5m rolls). Retail elsewhere about £28.99/m²','Kellars StepClick Smooth 7mm laminate, listed as Nile Oak, probably Akita (SMT011), check carton','Abingdon Euphoria Graphite. Shop stock from 10 Dec 2026: 1 roll 4m x 30m'])assert.equal(orderingName(notes),'',notes);
+ x.st.setDoc(store.docPath('settings/supplierContacts'),{rows:{f:{id:'f',name:'Furlong Flooring',email:'orders@furlong.example'}}});
+ const furlong=require('../lib/supplier-ranges').list().find(r=>r.supplier==='Furlong');
+ x.job('j1','Mrs Campbell',{a:x.line(1,{supplier:'furlong'}),b:x.line(2,{internalId:furlong.id})});await x.api.ensure('j1');
+ const orders=x.orders();assert.equal(orders.length,1);assert.deepEqual([orders[0].supplier,orders[0].supplierEmail],['Furlong Flooring','orders@furlong.example'],'the order carries the name the email is saved under');
+ assert.deepEqual(Array.from(L.dLines(orders[0])).map(l=>[l.orderingName||'',l.nameNeeded===true]),[['',true],['',true]],'with no clean supplier name on file, the shop is made to type it');
 }finally{x.close();}});
