@@ -88,7 +88,8 @@
       "A runner is fitted over two visits and the quote charges each visit at the fixed rate in the price list (£100 unless David changes it). Choose Runner down the middle on the stairs in New sale.",
       "On the job, under Measurements & site checks, press Book the template visit and pick the fitter and the day. The fitting date on the job is the final fit.",
       "The final fit has to be at least 4 days after the template visit, to leave time for the stitching. Floor Pilot refuses a day that is closer.",
-      "After the template visit press Mark done, then press Stitching done once the runner is stitched. Until both are done the final fit stays pencilled and cannot go in the diary."
+      "After the template visit press Mark done, then press Stitching done once the runner is stitched. Until both are done the final fit stays pencilled and cannot go in the diary.",
+      "The fitter sees the template visit at the top of their own page, under Visits before the fitting, with what to do. They can mark it done there on the day, which saves the shop doing it."
     ]
   },
   {
@@ -98,7 +99,8 @@
       "On concrete the gripper is glued down with Gripfill before the fitting. Tick Concrete floor on the room in New sale, or press Correct on the room on the job.",
       "The quote adds the Gripfill visit at the rate in the price list (£30 per area unless David changes it). Each concrete room, or the stairs, is one area.",
       "On the job press Book the Gripfill visit. It has to be at least a day before the fitting so the gripper has set. Press Mark done when it has been done.",
-      "On a stair runner job there is no separate visit: the gripper is glued down at the template visit."
+      "On a stair runner job there is no separate visit: the gripper is glued down at the template visit.",
+      "The fitter sees the Gripfill visit at the top of their own page and can mark it done there on the day."
     ]
   },
   {

@@ -76,7 +76,28 @@ const OUT = process.env.SHOTS || '';
   await modal.locator('#roomConcrete').uncheck(); await modal.getByRole('button', {name:'Save the room', exact:true}).click(); await closed();
   assert.equal(get('concrete').rooms.bed.concrete, false); assert.equal(L.stagedNeeds(get('concrete')).gripfill, false);
 
+  /* 3. the fitter's own phone page: the template visit is listed, with what to do, and is marked done there */
+  app.ensureUser('Tess', '07700900002', 'fitter');
+  seed('fit', {stairs}); app.store.updateDoc(docPath('jobs/fit'), {pre:{t:{kind:'template', who:'Tess', date:day(0), slot:'AM', n:1, status:'booked', at:new Date().toISOString()}}});
+  const phone = await browser.newPage({viewport:{width:390, height:844}}); phone.on('pageerror', e => errors.push('fitter page: ' + e.message));
+  await phone.context().clearCookies();
+  await phone.goto(base); await phone.locator('#chooseText').click({timeout:3000}).catch(() => {}); await phone.fill('#mobile', '07700900002'); await phone.click('#b1'); await phone.waitForSelector('#code:visible');
+  await phone.fill('#code', /code: (\d{6})/.exec(texts.at(-1))[1]); await phone.click('#b2');
+  await phone.waitForSelector('#stagedVisits');
+  t = await phone.locator('#stagedVisits').innerText();
+  assert.match(t, /Visits before the fitting · 1/); assert.match(t, /Runner template visit · ZZ TEST fit/); assert.match(t, /13 straight steps/); assert.match(t, /also glue the gripper down with Gripfill in Stairs/);
+  assert.doesNotMatch(await phone.locator('body').innerText(), /£/);                                   // no prices on the fitter's page
+  assert.equal(await phone.locator('#diaryView .diary-job').filter({hasText:'Runner template visit'}).count(), 1);   // and it sits on today in their diary
+  await phone.locator('#stagedVisits').getByRole('button', {name:'Mark this visit done', exact:true}).click();
+  await phone.locator('#stagedVisits').getByRole('button', {name:'Save: visit done', exact:true}).click();
+  await phone.waitForFunction(() => /Tick that the gripper is glued down/.test(document.querySelector('#stagedVisits').innerText));
+  await phone.getByLabel('The stair sizes on the job match my template').check(); await phone.getByLabel('The gripper is glued down with Gripfill').check();
+  await phone.getByLabel('Notes for the stitching and the final fit').fill('Bullnose bottom step');
+  if (OUT) await phone.screenshot({path:path.join(OUT, 'fitter-page.png'), fullPage:true});
+  await phone.locator('#stagedVisits').getByRole('button', {name:'Save: visit done', exact:true}).click();
+  await phone.waitForFunction(() => !document.querySelector('#stagedVisits') && /Runner template visit marked done/.test(document.querySelector('#status').textContent));
+  j = get('fit'); assert.equal(j.pre.t.status, 'done'); assert.equal(j.pre.t.doneBy, 'Tess'); assert.equal(j.pre.t.glued, true); assert.equal(j.rooms.stairs.status, 'verified');
   assert.deepEqual(errors, []);
   await browser.close(); app.close(); fs.rmSync(dir, {recursive:true, force:true});
-  console.log('ALL PASS: runner template visit, four-day gap, Gripfill at the template, stitching, Gripfill visit, concrete tick');
+  console.log('ALL PASS: runner template visit, four-day gap, Gripfill at the template, stitching, Gripfill visit, concrete tick, fitter phone page');
 })().catch(e => { console.error('FAILED:', e.message); process.exit(1); });

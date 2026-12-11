@@ -101,3 +101,37 @@ test('the server refuses a day that breaks the gap, and leaves an old breach edi
     assert.doesNotThrow(() => g('c', {pre:{g:visit('gripfill', '2026-12-17')}}));
   } finally { s.close(); }
 });
+
+test('the fitter sees their own template and Gripfill visits on their page, and marks them done there', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ifd-staged-page-')), codes = [];
+  const app = create({env:{DATA_DIR:dir, INSECURE_COOKIES:'1', SESSION_PEPPER:'test', OWNER_MOBILE:'07700900001'}, now:() => Date.parse('2026-12-14T10:00:00Z'), sendText:async (to, body) => codes.push({to, body}), texter:{ready:false}, mailer:{ready:false}, log:() => {}, pollMs:3600000});
+  await new Promise(r => app.server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + app.server.address().port;
+  const call = async (url, cookie, body) => { const r = await fetch(base + url, {method:body ? 'POST' : 'GET', headers:{'x-ifd':'1', cookie:cookie || '', 'content-type':'application/json'}, body:body ? JSON.stringify(body) : undefined}); return {status:r.status, data:await r.json()}; };
+  const login = async mobile => { await call('/api/login/code', null, {mobile}); const code = /code: (\d{6})/.exec(codes.at(-1).body)[1]; const r = await fetch(base + '/api/login/verify', {method:'POST', headers:{'x-ifd':'1', 'content-type':'application/json'}, body:JSON.stringify({mobile, code})}); assert.equal(r.status, 200); return r.headers.get('set-cookie').split(';')[0]; };
+  const done = (cookie, b) => call('/api/appointments/work/stagedDone', cookie, b), get = id => app.store.getDoc('jobs/' + id).data;
+  try {
+    app.ensureUser('Tess', '07700900003', 'fitter'); app.ensureUser('Other', '07700900004', 'fitter');
+    app.store.setDoc(docPath('jobs/run'), job(x => { x.date = '2026-12-18'; x.total = 900; x.rooms.stairs.concrete = true; x.pre.t = visit('template', '2026-12-14'); }));
+    app.store.setDoc(docPath('jobs/con'), job(x => { x.ref = 'T-2'; x.rooms = {bed:bedroom({concrete:true})}; x.date = '2026-12-18'; x.pre.g = visit('gripfill', '2026-12-17'); }));
+    const tess = await login('07700900003'), other = await login('07700900004'), owner = await login('07700900001');
+    assert.equal((await call('/api/appointments', other)).data.staged.length, 0);                 // somebody else's visits are not shown
+    const mine = (await call('/api/appointments', tess)).data.staged;
+    assert.deepEqual(mine.map(x => [x.kind, x.date, x.canDone, x.needGlue]), [['template', '2026-12-14', true, true], ['gripfill', '2026-12-17', false, true]]);
+    assert.match(mine[0].stairs[0].note, /13 straight steps/); assert.equal(mine[0].fitDate, '2026-12-18'); assert.deepEqual(mine[0].glue, ['Stairs']);
+    assert.ok(!/total|price|900/i.test(JSON.stringify(mine)));                                    // no money on the fitter's page
+    const body = {jobId:'run', visitId:'t', date:'2026-12-14', sizesOk:true, glued:false, note:'Bottom step is a bullnose'};
+    assert.equal((await done(other, body)).status, 403);
+    assert.equal((await done(tess, body)).status, 400);                                           // concrete stairs: the gripper has to be glued at this visit
+    assert.equal((await done(tess, Object.assign({}, body, {date:'2026-12-15', glued:true}))).status, 409);
+    assert.equal((await done(tess, Object.assign({}, body, {glued:true}))).status, 200);
+    const j = get('run');
+    assert.equal(j.pre.t.status, 'done'); assert.equal(j.pre.t.doneBy, 'Tess'); assert.equal(j.pre.t.glued, true); assert.equal(j.pre.t.notes, 'Bottom step is a bullnose');
+    assert.equal(j.rooms.stairs.status, 'verified'); assert.equal(j.rooms.stairs.verVia, 't');
+    assert.match(app.rules.stagedProblems(Object.assign({}, j)).join(' '), /stitching is not marked done/);   // the shop's next step
+    assert.equal((await done(tess, Object.assign({}, body, {glued:true}))).data.duplicate, true);             // pressing twice changes nothing
+    const g = {jobId:'con', visitId:'g', date:'2026-12-17', glued:true};
+    assert.equal((await done(tess, g)).status, 409);                                              // not until the day
+    assert.equal((await done(owner, g)).status, 200);                                             // the shop can record it for them
+    assert.equal((await call('/api/appointments', tess)).data.staged.length, 0);
+  } finally { await new Promise(r => app.server.close(r)); app.close?.(); fs.rmSync(dir, {recursive:true, force:true}); }
+});
