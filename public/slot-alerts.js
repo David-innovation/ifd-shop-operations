@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
  const node=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};let tests=false,last='',busy=false;
- const panel=node('details');panel.id='shopSlotEscalation';panel.setAttribute('aria-label','Overdue customer time slots');panel.style.cssText='margin:14px auto;padding:16px;max-width:1120px;border:1px solid #9b293e;border-radius:14px;background:#17191e;color:white';panel.hidden=true;
+ const panel=node('details');panel.id='shopSlotEscalation';panel.setAttribute('aria-label','Overdue customer time slots');panel.style.cssText='margin:14px auto;padding:16px;max-width:1120px;border:1px solid #9b293e;border-radius:14px;background:#232732;color:white';panel.hidden=true;
  const trial=node('button','Prepare overdue owner practice job');trial.hidden=true;trial.style.cssText='margin:12px;padding:12px';trial.onclick=async()=>{trial.disabled=true;try{const r=await fetch('/api/fitter-trial/deadline',{method:'POST',headers:{'x-ifd':'1','content-type':'application/json'},body:'{}'}),d=await r.json();if(!r.ok)throw Error(d.error?.message||'Test not prepared');last='';await refresh();}catch(e){trial.textContent=e.message;}finally{trial.disabled=false;}};
  const pin=node('button');pin.style.cssText='position:sticky;top:0;z-index:850;display:block;width:100%;min-height:48px;padding:10px;background:#b40927;color:#fff;border:0;font-weight:800';pin.hidden=true;pin.onclick=()=>panel.scrollIntoView({behavior:'smooth',block:'center'});
  function attach(){if(!panel.isConnected){document.querySelector('#view')?.before(panel);}if(!trial.isConnected)document.querySelector('#view')?.before(trial);trial.hidden=!tests;}
