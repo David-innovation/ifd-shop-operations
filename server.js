@@ -431,7 +431,7 @@ function create(opts){
     if (p === '/api/appointments' && req.method === 'GET') return send(res,200,appointments.list(user));
     if(p === '/api/appointments/inspection' && req.method === 'POST')return send(res,200,appointments.inspections.save(await readJson(req),user));
     if (p === '/api/appointments/send' && req.method === 'POST') return send(res,200,await appointments.send(await readJson(req),user));
-    if (p === '/api/appointments/signoff' && req.method === 'POST') return send(res,200,appointments.signoff(await readJson(req),user));
+    if (p === '/api/appointments/signoff' && req.method === 'POST') return send(res,200,await appointments.signoff(await readJson(req),user));
     if (p.startsWith('/api/appointments/work/') && req.method === 'POST') {
       const action=p.slice('/api/appointments/work/'.length);
       if(!['checklist','issue','approve','diary','schedule','notify','reschedule','reviewMove','calendar','visitCalendar','visitReschedule','visitReview','estimatorDetails','planCarpet','stagedDone'].includes(action))return fail(res,404,'not_found','Unknown fitting action.');

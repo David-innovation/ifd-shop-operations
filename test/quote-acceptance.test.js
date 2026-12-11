@@ -66,7 +66,7 @@ test('actual outbound herringbone HTML retains preparation estimate through the 
 });
 test('branded quote uses saved figures, acceptance GET is read-only, POST is explicit and idempotent without stock/payment/diary mutations',async()=>{
  const s=await boot();try{
-  const sent=await s.send();assert.equal(sent.ok,true);const m=s.sent[0];assert.match(m.html,/Your home\. Our expertise/);assert.match(m.html,/£1,330\.12/);assert.match(m.html,/£181\.55/);assert.match(m.html,/£1,511\.67/);assert.match(m.html,/Old flooring prevented inspection/);assert.doesNotMatch(m.html,/<script>/);assert.match(m.html,/ACCEPT MY QUOTE/);assert.match(m.html,/Please check your fitting before paying/);assert.match(m.text,/Please only pay your fitter once all agreed fitting work is complete/);
+  const sent=await s.send();assert.equal(sent.ok,true);const m=s.sent[0];assert.match(m.html,/Your home\. Our expertise/);assert.match(m.html,/£1,330\.12/);assert.match(m.html,/£181\.55/);assert.match(m.html,/£1,511\.67/);assert.match(m.html,/Old flooring prevented inspection/);assert.doesNotMatch(m.html,/<script>/);assert.match(m.html,/ACCEPT MY QUOTE/);assert.match(m.html,/Please check your fitting before paying/);assert.match(m.text,/Only pay your fitter once every item is finished/);
   const link=sent.msg.acceptUrl,route=new URL(link).pathname;assert.match(m.text,new RegExp(route));const before=s.get();
   for(let i=0;i<2;i++){const r=await fetch(s.base+route);assert.equal(r.status,200);assert.match(await r.text(),/CONFIRM ACCEPTANCE/);}assert.deepEqual(s.get(),before,'scanners do not accept');
   assert.equal((await fetch(s.base+route,{method:'POST',headers:{origin:'https://other.test'},body:'confirm=yes'})).status,403);

@@ -89,7 +89,7 @@ test('customer sign-off enforces assignment, signatures, holds, immutable histor
   const j=testJob({date:'2026-11-10',diary:true,lines:{l1:{title:'Test carpet',unit:'m',qty:31,w:4,state:'allocated',bay:'W4-01',picked:true,checked:true}}});
   j.fitterWork={profiles:['carpet'],checks:Object.fromEntries(require('../lib/fitter-work').checks(['carpet']).map(c=>[c.id,{state:'done'}]))};
   s.app.store.setDoc(docPath('jobs/signed'),j);
-  const b={jobId:'signed',date:j.date,key:'customer_sign_1',outcome:'clear',name:'TEST CUSTOMER',agreed:true,strokes:[[[0.1,0.2],[0.3,0.4],[0.5,0.2]]]};
+  const b={jobId:'signed',date:j.date,key:'customer_sign_1',outcome:'clear',name:'TEST CUSTOMER',agreed:true,strokes:[[[0.1,0.2],[0.3,0.4],[0.5,0.2]]],confirmed:require('../lib/fitter-work').checks(['carpet']).map(c=>c.id)};
   const sign=(body,cookie=fitter)=>s.req('POST','/api/appointments/signoff',body,cookie);
   assert.equal((await sign(b,other)).status,403);
   assert.equal((await sign({...b,strokes:[]})).status,400);
@@ -105,11 +105,11 @@ test('customer sign-off enforces assignment, signatures, holds, immutable histor
   s.app.store.setDoc(docPath('jobs/issues'),j);
   assert.equal((await sign({...b,jobId:'issues',key:'customer_issues',outcome:'issues',note:'TEST: trim needs attention'})).status,200);
   assert.equal(s.job('issues').status,'open');assert.equal(s.job('issues').ret,'needed');
-  await s.app.commands.poll();assert.equal(s.mailbox.state.got.length,1);assert.equal(s.job('issues').thankYouRequired,false);
+  await s.app.commands.poll();assert.equal(s.mailbox.state.got.length,2);assert.match(s.mailbox.state.got[1].text,/Do not pay the fitter\. Under no circumstances pay the fitting charge until the fitter has been back and the job is 100% complete/);assert.match(s.mailbox.state.got[1].text,/TEST: trim needs attention/);assert.equal(s.job('issues').thankYouRequired,false);
   s.app.store.setDoc(docPath('jobs/heldsign'),testJob({date:j.date,diary:true}));assert.equal((await sign({...b,jobId:'heldsign'})).status,409);
   assert.equal((await s.req('POST','/api/db/update',{path:'jobs/heldsign',data:{status:'done'}},owner)).status,409);
   s.app.store.setDoc(docPath('jobs/absent'),j);assert.equal((await sign({...b,jobId:'absent',strokes:[],reason:'Customer had to leave'})).status,200);assert.equal(s.job('absent').status,'open');
-  s.app.store.updateDoc(docPath('settings/main'),{words:{reviewUrl:''}});await s.app.commands.poll();assert.equal(s.mailbox.state.got.length,1);
+  s.app.store.updateDoc(docPath('settings/main'),{words:{reviewUrl:''}});await s.app.commands.poll();assert.equal(s.mailbox.state.got.length,2);
  }finally{s.stop();}
 });
 /* a made-up fitting: one carpet room measured 3.00 x 3.80 m, 3.1 m sold off a 4 m roll, £377.40 in all of which £150 is the fitter's */
@@ -818,36 +818,36 @@ test('unfinished fitting cannot complete until tasks resolved and customer confi
  const sign=b=>s.req('POST','/api/appointments/signoff',b,fitter);
  assert.equal((await sign(base)).status,200);
  let saved=s.job(base.jobId);
- assert.equal(saved.status,'open');assert.match(saved.fitterWork.shopAttention,/do not collect/);
- assert.match(saved.customerSignoffs.policy_issue.statement,/outstanding issues/);
+ assert.equal(saved.status,'open');assert.match(saved.fitterWork.shopAttention,/not to pay the fitter/);
+ assert.match(saved.customerSignoffs.policy_issue.statement,/The work is not finished/);
  assert.equal(saved.fitterWork.issues.signoff_policy_issue.state,'open');
  s.app.store.setDoc(docPath('settings/main'),{msgs:{testOnly:true,allow:['zed@example.test']}});await s.app.commands.poll();assert.equal(s.mailbox.state.got.length,0);assert.equal(saved.thankYouRequired,false);
  s.app.store.setDoc(docPath('settings/main'),{msgs:{testOnly:true,allow:[]}});
- assert.equal((await sign({...base,key:'policy_early',outcome:'clear',note:''})).status,409);
+ assert.equal((await sign({...base,key:'policy_early',outcome:'clear',note:'',confirmed:require('../lib/fitter-work').view(s.job(base.jobId)).checks.map(c=>c.id)})).status,409);
  assert.equal((await s.req('POST','/api/db/update',{path:'jobs/'+base.jobId,data:{status:'done'}},owner)).status,409);
  const rows=(await s.req('GET','/api/appointments',undefined,fitter)).json;
  assert.ok(JSON.stringify(rows).includes('Resolve outstanding fitter tasks'));
  const resolved=await s.req('POST','/api/appointments/work/issue',{action:'issue',jobId:base.jobId,date:j.date,version:saved.fitterWork.version,resolve:'signoff_policy_issue',note:'TEST return visit: bar fitted securely'},fitter);
  assert.equal(resolved.status,200,JSON.stringify(resolved.json));
- assert.equal((await sign({...base,key:'policy_complete',outcome:'clear',note:''})).status,200);
+ assert.equal((await sign({...base,key:'policy_complete',outcome:'clear',note:'',confirmed:require('../lib/fitter-work').view(s.job(base.jobId)).checks.map(c=>c.id)})).status,200);
  saved=s.job(base.jobId);assert.equal(saved.status,'done');assert.equal(saved.completionNotice.reviewed,false);
  await s.app.commands.poll();assert.equal(s.mailbox.state.got.length,0);
  s.app.store.setDoc(docPath('settings/main'),{msgs:{testOnly:true,allow:['zed@example.test']}});await s.app.commands.poll();assert.equal(s.mailbox.state.got.length,1);assert.match(s.mailbox.state.got[0].text,/Your visit has been signed off/);assert.doesNotMatch(s.mailbox.state.got[0].text,/Door bar still to finish/);
  assert.equal((await s.cmd('completion.review',{jobId:base.jobId},owner)).status,200);assert.equal(s.job(base.jobId).completionNotice.reviewed,true);
  const resend={jobId:base.jobId,key:'thanks_design_resend'};assert.equal((await s.cmd('thanks.resend',resend,owner)).json.state,'sent');assert.equal((await s.cmd('thanks.resend',resend,owner)).json.duplicate,true);assert.equal(s.mailbox.state.got.length,2);assert.match(s.mailbox.state.got[1].html,/WITH OUR THANKS/);
  assert.match(saved.customerSignoffs.policy_complete.statement,/happy to pay/);
- assert.equal(saved.customerSignoffs.policy_complete.version,2);
+ assert.equal(saved.customerSignoffs.policy_complete.version,3);
  const before=structuredClone(saved),reopen={jobId:base.jobId,key:'snag_shop_test',note:'TEST customer called about a loose door bar'};
  assert.equal((await s.cmd('snag.reopen',reopen,owner)).status,200);
  assert.equal((await s.cmd('snag.reopen',reopen,owner)).json.duplicate,true);
  saved=s.job(base.jobId);assert.equal(saved.status,'open');assert.equal(saved.ret,'needed');assert.deepEqual(saved.lines,before.lines);assert.deepEqual(saved.pay,before.pay);assert.deepEqual(saved.customerSignoffs,before.customerSignoffs);assert.deepEqual(saved.snagHistory.snag_shop_test.completionRecord,before.completionRecord);
  const mailCount=s.mailbox.state.got.length;await s.app.commands.poll();assert.equal(s.mailbox.state.got.length,mailCount);
  assert.equal((await s.cmd('thanks.resend',{jobId:base.jobId,key:'no_early_thanks'},owner)).status,409);
- assert.equal((await sign({...base,key:'snag_early',outcome:'clear',note:''})).status,409);
+ assert.equal((await sign({...base,key:'snag_early',outcome:'clear',note:'',confirmed:require('../lib/fitter-work').view(s.job(base.jobId)).checks.map(c=>c.id)})).status,409);
  const checks=Object.fromEntries(require('../lib/fitter-work').checks(['carpet']).map(c=>[c.id,{state:'done'}]));
  assert.equal((await s.req('POST','/api/appointments/work/checklist',{jobId:base.jobId,date:j.date,version:saved.fitterWork.version,profiles:['carpet'],checks},fitter)).status,200);
  saved=s.job(base.jobId);assert.equal((await s.req('POST','/api/appointments/work/issue',{jobId:base.jobId,date:j.date,version:saved.fitterWork.version,resolve:'snag_shop_test',note:'Door bar repaired and checked'},fitter)).status,200);
- assert.equal((await sign({...base,key:'snag_complete',outcome:'clear',note:''})).status,200);
+ assert.equal((await sign({...base,key:'snag_complete',outcome:'clear',note:'',confirmed:require('../lib/fitter-work').view(s.job(base.jobId)).checks.map(c=>c.id)})).status,200);
  await s.app.commands.poll();assert.equal(s.mailbox.state.got.length,mailCount+1);assert.equal(Object.keys(s.job(base.jobId).customerSignoffs).length,3);
  }finally{s.stop();}
 });
@@ -881,3 +881,37 @@ test('fitting teams enforce roles, reservations and confirmed customer booking p
  }finally{s.stop();}
 });
 
+
+test('the customer goes through the checklist: nothing signs off unchecked, and an item they refuse reopens it and stops payment',async()=>{
+ const s=await boot({}, {messaging:true});try{
+  s.app.ensureUser('Lennox',FITTER,'fitter');const fitter=await s.signIn(FITTER);
+  const fw=require('../lib/fitter-work'),ids=fw.checks(['carpet']).map(c=>c.id);
+  const j=testJob({date:'2026-11-10',diary:true,lines:{l1:{title:'Test carpet',unit:'m',qty:31,w:4,state:'allocated',bay:'W4-01',picked:true,checked:true}}});
+  j.fitterWork={profiles:['carpet'],checks:Object.fromEntries(ids.map(id=>[id,{state:'done'}]))};
+  s.app.store.setDoc(docPath('jobs/chk'),j);
+  const b={jobId:'chk',date:j.date,name:'TEST CUSTOMER',agreed:true,strokes:[[[0.1,0.2],[0.3,0.4],[0.5,0.2]]]};
+  const sign=body=>s.req('POST','/api/appointments/signoff',body,fitter);
+  let r=await sign({...b,key:'chk_unchecked',outcome:'clear',confirmed:ids.slice(1)});
+  assert.equal(r.status,409);assert.match(JSON.stringify(r),/check every item/);                       // one item not looked at: no sign-off
+  assert.equal((await sign({...b,key:'chk_refused',outcome:'clear',confirmed:ids.filter(x=>x!=='bars'),failed:['bars']})).status,409);   // a refused item can never be a completed sign-off
+  assert.equal((await sign({...b,key:'chk_badids',outcome:'clear',confirmed:['NOT AN ID']})).status,400);
+  assert.equal(s.job('chk').status,'open');
+  /* messages still in test mode: nothing reaches the customer in writing, the screen does not claim it did, and the shop is told to ring */
+  s.app.store.setDoc(docPath('jobs/chk2'),structuredClone(j));
+  r=await sign({...b,jobId:'chk2',key:'chk2_issue',outcome:'issues',note:'Customer says not finished: door bars',confirmed:ids.filter(x=>x!=='bars'),failed:['bars']});
+  assert.equal(r.status,200);assert.equal(r.json.notice.sent,false);assert.equal(s.twilio.state.sent.length,0);assert.match(s.job('chk2').fitterWork.shopAttention,/written notice could not be sent to the customer, so ring them/);
+  s.app.store.setDoc(docPath('settings/main'),{msgs:{testOnly:false}});
+  r=await sign({...b,key:'chk_issue',outcome:'issues',note:'Customer says not finished: door bars',confirmed:ids.filter(x=>x!=='bars'),failed:['bars']});
+  assert.equal(r.status,200);await s.app.commands.poll();assert.equal(r.json.notice.sent,true);
+  assert.equal(s.twilio.state.sent.length,1);assert.match(s.twilio.state.sent[0].body,/your fitting is not finished\. Outstanding: .*Do not pay the fitter until the job is 100% complete/);
+  assert.equal(s.mailbox.state.got.length,1);assert.match(s.mailbox.state.got[0].subject,/Your fitting is not finished yet/);assert.match(s.mailbox.state.got[0].text,/Under no circumstances pay the fitting charge until the fitter has been back and the job is 100% complete/);assert.doesNotMatch(s.job('chk').fitterWork.shopAttention,/could not be sent/);
+  const saved=s.job('chk');
+  assert.equal(saved.status,'open');assert.equal(saved.ret,'needed');
+  assert.equal(saved.fitterWork.checks.bars.state,'pending');assert.equal(saved.fitterWork.issues.check_bars.state,'open');assert.match(saved.fitterWork.issues.check_bars.note,/customer says this is not finished/);
+  assert.match(saved.fitterWork.shopAttention,/not to pay the fitter/);
+  assert.deepEqual(saved.customerSignoffs.chk_issue.failed,['bars']);assert.equal(saved.customerSignoffs.chk_issue.checklist.length,ids.length);
+  assert.match(saved.customerSignoffs.chk_issue.statement,/will not pay the fitter until the fitter has been back and the job is 100% complete/);
+  assert.ok(fw.completionProblems(saved).length>0);
+  assert.equal((await sign({...b,key:'chk_again',outcome:'clear',confirmed:ids})).status,409);          // still open work: cannot be signed off as complete
+ }finally{s.stop();}
+});
