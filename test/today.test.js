@@ -1,25 +1,48 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'../app/ifd-shop-operations.html'),'utf8');
-test('Today cards preserve actionable queues, isolate test jobs and open full lists',()=>{
+/* The start screen: four big buttons, one Needs doing list, and a full list that keeps every section and its buttons. */
+function screen(role,busy=18){
  class N{constructor(tag,p={},kids=[]){this.tag=tag;this.p=p;this.kids=kids.flat(Infinity).filter(Boolean);}replaceChildren(...kids){this.kids=kids.flat(Infinity).filter(Boolean);}querySelector(){return {scrollIntoView(){}};}}
  const h=(t,p,...kids)=>new N(t,p||{},kids),row=j=>h('row',{id:j.id||j.job?.id});
  const job=(id,extra={})=>({id,status:'open',customer:{name:id},...extra});
- const real=job('real'),hidden=job('test',{customer:{name:'ZZ TEST sample'}}),ready=job('ready',{stock:true}),visit=job('visit',{pre:[{kind:'measure',who:'Sam',status:'booked',date:'2026-11-11'}]}),many=Array.from({length:18},(_,i)=>job('attention'+i));
- const S={ui:{},tasks:Array.from({length:11},(_,i)=>({id:'task'+i})),inbox:{state:'ok'}},called=[];
- const box={VIEWS:{},S,h,add:(n,k)=>n.kids.push(...k.flat(Infinity).filter(Boolean)),btn:(label,fn)=>h('button',{text:label,onclick:fn}),L:{todayISO:()=> '2026-11-11',fmtDay:x=>x,quoteWait:j=>({state:j.state}),checksOutstanding:()=>[],stockLines:j=>j.stock?[1]:[],allAllocated:()=>true,linesOf:()=>[1],preOf:j=>j.pre||[],toPrice:()=>false,quoted:()=>false,balanceOf:j=>j.id==='real'?10:0,PRE_KINDS:{measure:'Measure'},supplierRisk:()=>false,supplierMissing:()=>[],roomsOf:()=>[],warningsOf:()=>[],quoteOf:()=>null,quoteTotal:()=>0,money:n=>'£'+n,addDays:(d,n)=>d+'+'+n},stockSearchView:()=>({nodes:[],refresh(){}}),travelApprovalPanel:()=>null,dayCtx:()=>({}),openToPrice(){},openJobs:()=>[real,hidden,ready,visit,...many],jobsArr:()=>[real,hidden,ready,visit,...many],toPriceJobs:()=>[real,hidden],quotedJobs:()=>[job('unsent',{state:'unsent'}),job('chase',{state:'ring'}),job('waiting',{state:'waiting'})],confirmJobs:()=>[real],failedMsgs:()=>[{job:real}],actNowJobs:()=>[],attentionJobs:()=>many,inboxList:()=>[{id:'web'}],toOrderJobs:()=>[real],onOrderJobs:()=>[real],cutAll:()=>[{job:real}],contactItems:()=>[{job:real}],banners:()=>[h('warning',{text:'Stock unverified'})],listOf:x=>x,refreshInbox(){},measureDialog(){},saleDialog(){},openSheet:id=>called.push(id),go:x=>called.push(x)};
+ const real=job('real'),moved=job('moved'),plain=job('plain'),hidden=job('test',{customer:{name:'ZZ TEST sample'}}),ready=job('ready',{stock:true}),visit=job('visit',{pre:[{kind:'measure',who:'Sam',status:'booked',date:'2026-11-11'}]}),many=Array.from({length:busy},(_,i)=>job('attention'+i));
+ const S={ui:{},me:{role},tasks:Array.from({length:11},(_,i)=>({id:'task'+i})),inbox:{state:'ok'}},called=[],asked=[];
+ const box={VIEWS:{},S,h,window:{ifdToday:{inbox:5}},textCreditCache:null,add:(n,k)=>n.kids.push(...k.flat(Infinity).filter(Boolean)),btn:(label,fn)=>h('button',{text:label,onclick:fn}),L:{todayISO:()=> '2026-11-11',fmtDay:x=>x,quoteWait:j=>({state:j.state}),checksOutstanding:()=>[],stockLines:j=>j.stock?[1]:[],allAllocated:()=>true,linesOf:()=>[1],preOf:j=>j.pre||[],toPrice:()=>false,quoted:()=>false,balanceOf:j=>j.id==='real'?10:0,PRE_KINDS:{measure:'Measure'},supplierRisk:()=>false,supplierMissing:()=>[],roomsOf:()=>[],warningsOf:()=>[],quoteOf:()=>null,quoteTotal:()=>0,money:n=>'£'+n,addDays:(d,n)=>d+'+'+n},travelApprovalPanel:()=>null,dayCtx:()=>({}),openToPrice:id=>called.push('price:'+id),openJobs:()=>[real,moved,plain,hidden,ready,visit,...many],jobsArr:()=>[real,moved,plain,hidden,ready,visit,...many],toPriceJobs:()=>[plain,hidden],quotedJobs:()=>[job('unsent',{state:'unsent'}),job('chase',{state:'ring'}),job('waiting',{state:'waiting'})],confirmJobs:()=>[real],failedMsgs:()=>[{job:real}],actNowJobs:()=>[],attentionJobs:()=>many,inboxList:()=>[{id:'web'}],toOrderJobs:()=>[real],onOrderJobs:()=>[real],cutAll:()=>[{job:real}],contactItems:states=>{asked.push(states);return [{job:real,date:'2026-11-12',who:'Sam',label:'Fitting'}];},banners:()=>[h('warning',{text:'Stock unverified'})],listOf:x=>x,refreshInbox(){},measureDialog(){called.push('measure');},saleDialog(){called.push('quote');},stockSearchPage(){called.push('stock');},findCustomerDialog(){called.push('find');},openSheet:id=>called.push(id),go:x=>called.push(x)};
  for(const key of ['priceRow','quotedRow','confirmRow','failedRow','actRow','inboxRow','jobRow','checkRow','orderRow','onOrderRow','cutRow','taskRow','ringRow'])box[key]=row;
- real.fitterWork={events:{move1:{byRole:'fitter',byName:'Trial fitter',from:'2026-11-10',date:'2026-11-13',slot:'8-10am',reason:'Customer requested a change'}}};
+ moved.fitterWork={events:{move1:{byRole:'fitter',byName:'Trial fitter',from:'2026-11-10',date:'2026-11-13',slot:'8-10am',reason:'Customer requested a change'}}};
  const source=html.slice(html.indexOf('function fitterMoves(){'),html.indexOf('/* Catalogue: Shopify remains'));
- vm.runInNewContext(source,box);const view=box.VIEWS.today();view.refresh();const root=view.nodes[0],walk=n=>[n,...(n.kids||[]).filter(x=>typeof x==='object').flatMap(walk)],find=fn=>walk(root).filter(fn),card=i=>find(n=>n.p?.class?.startsWith('simple-work'))[i];
- assert.equal(find(n=>n.p?.class?.startsWith('simple-work')).length,4);assert.equal(find(n=>n.p?.id==='workList').length,0);
- card(0).p.onclick();assert.deepEqual(find(n=>n.tag==='row').map(n=>n.p.id),['real']);
- card(1).p.onclick();assert.ok(find(n=>n.p?.id==='failedSec').length);assert.ok(find(n=>n.p?.id==='confirmSec').length);assert.ok(find(n=>n.p?.id==='quotedSec').length);
- card(2).p.onclick();for(const id of ['chaseSec','ringSec','waitingSec'])assert.ok(find(n=>n.p?.id===id).length,id);
- card(3).p.onclick();for(const id of ['inboxSec','readySec','orderSec','onOrderSec','cutSec','owedSec','tasksSec','attentionFailedSec'])assert.ok(find(n=>n.p?.id===id).length,id);
- assert.ok(find(n=>n.p?.id==='fitterMovesSec').length);assert.ok(find(n=>n.p?.text==='Reason: Customer requested a change').length);
- assert.equal(find(n=>n.tag==='row'&&/^attention/.test(n.p.id)).length,18);assert.equal(find(n=>n.tag==='row'&&/^task/.test(n.p.id)).length,11);
- find(n=>n.tag==='input')[0].p.onchange({target:{checked:true}});card(0).p.onclick();assert.ok(find(n=>n.tag==='row'&&n.p.id==='test').length);
- assert.ok(find(n=>n.p?.id==='visitsSec').length);assert.ok(find(n=>n.tag==='warning').length);
+ vm.runInNewContext(source,box);const view=box.VIEWS.today();view.refresh();
+ const root=view.nodes[0],walk=n=>[n,...(n.kids||[]).filter(x=>typeof x==='object').flatMap(walk)],find=fn=>walk(root).filter(fn);
+ return {view,find,called,asked,has:id=>find(n=>n.p?.id===id).length>0,button:text=>find(n=>n.tag==='button'&&(typeof text==='string'?n.p.text===text:text.test(n.p.text||n.p['aria-label']||'')))[0],todoRow:name=>find(n=>n.p?.class==='dz-row'&&walk(n).some(k=>k.p?.text===name))[0]};
+}
+test('Start screen: four buttons, one short list, and a full list that keeps every queue',()=>{
+ const s=screen('owner');
+ assert.equal(s.view.nodes.length,1,'no stock search block above the board');
+ const tiles=s.find(n=>n.p?.class?.startsWith('dz-tile '));assert.deepEqual(tiles.map(n=>n.kids[0].p.text),['New quote','Book a measure','Find stock','Find a customer']);
+ tiles.forEach(n=>n.p.onclick());assert.deepEqual(s.called.splice(0),['quote','measure','stock','find']);
+ assert.equal(s.find(n=>n.p?.class==='dz-row').length,6,'the short list shows six');assert.equal(s.has('workList'),false);
+ assert.ok(s.find(n=>n.p?.text==='Needs doing · 24').length,'every job counted once');
+ const quiet=screen('owner',2);quiet.todoRow('plain').p.onclick();assert.deepEqual(quiet.called.splice(0),['price:plain'],'a job to price opens its pricing');
+ s.todoRow('attention0').p.onclick();assert.deepEqual(s.called.splice(0),['attention0'],'an ordinary row opens the job');
+ quiet.todoRow('moved').p.onclick();assert.ok(quiet.has('workList')&&quiet.has('fitterMovesSec'),'a diary change opens the full list, where it can be marked reviewed');
+ quiet.button('Close list').p.onclick();assert.equal(quiet.has('workList'),false);
+ s.button(/^Show all 24$/).p.onclick();
+ for(const id of ['priceSec','quotedSec','confirmSec','chaseSec','ringSec','waitingSec','inboxSec','readySec','orderSec','onOrderSec','cutSec','owedSec','tasksSec','attentionFailedSec','fitterMovesSec'])assert.ok(s.has(id),id);
+ assert.equal(s.has('failedSec'),false,'failed messages are listed once');
+ assert.ok(s.find(n=>n.p?.text==='Reason: Customer requested a change').length);
+ assert.equal(s.find(n=>n.tag==='row'&&/^attention/.test(n.p.id)).length,18);assert.equal(s.find(n=>n.tag==='row'&&/^task/.test(n.p.id)).length,11);
+ assert.equal(s.find(n=>n.tag==='row'&&n.p.id==='test').length,0,'test jobs stay out');
+ s.button(/^New from website/).p.onclick();assert.ok(s.has('inboxSec'));assert.equal(s.has('tasksSec'),false,'the website row opens only its own list');
+ s.button(/^Tasks due/).p.onclick();assert.ok(s.has('tasksSec'));assert.equal(s.has('inboxSec'),false);
+ assert.ok(s.button(/^Shop inbox: 5$/),'the shop inbox is one quiet row');
+ s.find(n=>n.tag==='input')[0].p.onchange({target:{checked:true}});s.button(/^Show all/).p.onclick();assert.ok(s.find(n=>n.tag==='row'&&n.p.id==='test').length,'the owner can bring test jobs in');
+ assert.ok(s.find(n=>n.tag==='warning').length,'warnings still show');
+});
+test('Time slots are the fitter’s and the estimator’s: the shop is not asked, the owner sees the overdue ones',()=>{
+ const owner=screen('owner');assert.equal(owner.asked[0].join(),'overdue');owner.button(/^Show all/).p.onclick();assert.ok(owner.has('ringSec'));
+ assert.ok(owner.find(n=>/has not sent the customer a time slot$/.test(n.p?.text||'')).length);
+ const shop=screen('shop');assert.equal(shop.asked.length,0,'nothing about arrival times is looked up for the shop');shop.button(/^Show all/).p.onclick();assert.equal(shop.has('ringSec'),false);
+ assert.equal(shop.find(n=>n.tag==='input').length,0,'the owner’s strip is the owner’s');assert.equal(shop.find(n=>n.p?.class==='dz-owner').length,0);
 });
 test('all embedded scripts parse',()=>{for(const m of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))new vm.Script(m[1]);});

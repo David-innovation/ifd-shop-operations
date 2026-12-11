@@ -199,3 +199,51 @@
  .chip.info{background:#14294a;border-color:#3d7bd6;color:#a9cbff}
  .banner.ok{border-left:5px solid #2f9e55}.banner.warn{border-left:5px solid #c98a1a}.banner.bad{border-left:5px solid #c93a55}.banner.info{border-left:5px solid #3d7bd6}
 }
+
+/* Start screen: four big buttons, one Needs doing list, the diary for today and tomorrow.
+   Its buttons stand in for the three in the top bar, so those rest while the start screen is open. */
+@media screen{
+ body.today-page #quickStockTop,body.today-page #newMeasureTop,body.today-page #newSaleTop,body.today-page [data-fitting-teams]{display:none}
+ body.today-page #shopInboxAlert[data-state="ok"]{display:none!important}
+ body:not([data-role="owner"]) #shopSlotEscalation{display:none!important}
+ body.today-page #view{padding-top:12px}
+ .ft-board .ft-hero{padding:6px 22px 18px}
+ .ft-board .ft-hero>.head{margin-top:10px;align-items:center}
+ .ft-board .ft-hero h1{font-size:40px;margin:4px 0 0}
+ .ft-board .ft-hero>div:first-child>small:only-child{display:none}
+ .ft-board .dz-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:14px}
+ .ft-board .dz-tile{display:flex;flex-direction:column;justify-content:center;gap:6px;min-height:100px;padding:16px 20px;border:0;border-radius:0;text-align:left;color:#fff;cursor:pointer;font:inherit}
+ .ft-board .dz-tile:hover{filter:brightness(1.08)}
+ .ft-board .dz-tile:focus-visible{outline:3px solid #fff;outline-offset:2px}
+ .ft-board .dz-tile b{font:400 32px/1 Anton,Impact,sans-serif;text-transform:uppercase;letter-spacing:.01em}
+ .ft-board .dz-tile span{font-size:13.5px;opacity:.95}
+ .ft-board .dz-tile.t-red{background:var(--t-red)}.ft-board .dz-tile.t-amber{background:var(--t-amber);color:#111}.ft-board .dz-tile.t-teal{background:#0e9f94}.ft-board .dz-tile.t-blue{background:var(--t-blue)}
+ .ft-board .ft-lower.dz-two{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+ .ft-board .dz-todo .ft-ph{margin-bottom:4px}
+ .ft-board .dz-row{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:#fff;border:0;border-top:1px solid #ececec;padding:11px 4px;cursor:pointer;color:#111;font:inherit;border-radius:0}
+ .ft-board .dz-row:hover{background:#f5f5f5}
+ .ft-board .dz-row .tc-tag{width:104px;text-align:center;padding:6px 4px}
+ .ft-board .dz-who{flex:1;min-width:0}
+ .ft-board .dz-who b{display:block;font-size:14.5px;font-weight:700}
+ .ft-board .dz-who small{display:block;color:#666;font-size:12.5px;line-height:1.4;margin-top:1px}
+ .ft-board .dz-row i{font-style:normal;color:#aaa;font-size:24px;line-height:1}
+ .ft-board .dz-todo>.btn{align-self:flex-start;margin-top:12px}
+ .ft-board .dz-dayl h3{font:700 12px/1.2 Poppins,Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#aab0c0;margin:14px 0 8px}
+ .ft-board .dz-dayl p{color:#8f96a8;font-size:13px;margin:0 0 6px}
+ .ft-board .dz-diary .wk-ev{padding:9px 11px}
+ .ft-board .dz-diary>.btn{margin-top:12px;width:100%}
+ .ft-board .dz-quiet{margin-top:14px}
+ .ft-board .dz-owner{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:14px 22px 0;padding:12px 0 0;border-top:1px solid #c9c9c9;font-size:13px;color:#555}
+ .ft-board .dz-owner b{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#777}
+ .ft-board .dz-owner a{color:#222;font-weight:600;text-decoration:underline}
+ .ft-board .dz-owner small{color:#666}
+ .ft-board .dz-owner label{display:flex;align-items:center;gap:6px;margin-left:auto}
+ .finder .in{font-size:18px;padding:14px}
+ .finder-note{color:var(--muted);margin:10px 0}
+ .finder-list{display:flex;flex-direction:column;gap:8px;max-height:56vh;overflow:auto}
+ .finder-list .row{flex:0 0 auto;width:100%;text-align:left;background:#262b37;border:1px solid #3a4152;border-radius:10px;padding:12px 14px;cursor:pointer}
+ .finder-list .row:hover{border-color:#58a6ff}
+ .finder-list .meta .small{color:var(--muted)}
+ @media(max-width:1100px){.ft-board .dz-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ft-board .ft-lower.dz-two{grid-template-columns:minmax(0,1fr)}}
+ @media(max-width:700px){.ft-board .dz-tiles{gap:10px}.ft-board .dz-tile{min-height:84px;padding:12px 14px}.ft-board .dz-tile b{font-size:24px}.ft-board .dz-owner{margin-left:12px;margin-right:12px}.ft-board .dz-owner label{margin-left:0}}
+}

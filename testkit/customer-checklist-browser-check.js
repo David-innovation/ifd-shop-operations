@@ -84,7 +84,7 @@ const OUT = process.env.SHOTS || ''; let stage = '', pageRef = null;
   const shopPage = await browser.newPage({viewport:{width:1280, height:1100}}); shopPage.on('pageerror', e => errors.push(e.message)); pageRef = shopPage;
   await shopPage.goto(base); await shopPage.locator('#chooseText').click({timeout:3000}).catch(() => {}); await shopPage.fill('#mobile', '07700900001'); await shopPage.click('#b1'); await shopPage.waitForSelector('#code:visible');
   await shopPage.fill('#code', /code: (\d{6})/.exec(texts.at(-1))[1]); await shopPage.click('#b2'); stage = 'shop home';
-  await shopPage.getByLabel('Show test jobs').check(); await shopPage.getByRole('button', {name:'Review work', exact:true}).click(); await shopPage.waitForFunction(() => /Check this sign-off with the customer/.test(document.body.innerText), null, {timeout:15000});
+  await shopPage.getByLabel('Show test jobs').check(); await shopPage.getByRole('button', {name:/^Show all/}).click(); await shopPage.waitForFunction(() => /Check this sign-off with the customer/.test(document.body.innerText), null, {timeout:15000});
   if (OUT) await shopPage.screenshot({path:path.join(OUT, 'shop-needs-attention.png'), fullPage:true});
   stage = 'shop sheet'; await shopPage.getByRole('button', {name:'View signed job', exact:true}).first().click(); await shopPage.waitForSelector('#sheet:not([hidden])');
   const st = await shopPage.locator('#sheet').innerText();

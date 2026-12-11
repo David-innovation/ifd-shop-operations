@@ -41,7 +41,7 @@ const OUT = process.env.SHOTS || '';
     const j = get(id); assert.equal(j.total, 911.96); assert.equal(j.fitterDue, 440); assert.equal(live(j).find(l => l.variantId === V701).hold, 'draft');
     return j;
   }
-  async function open(id){ await page.getByRole('button', {name:'All jobs', exact:true}).click(); await page.locator('#view .row').filter({hasText:'ZZ TEST ' + id}).first().click(); await page.waitForSelector('#sheet:not([hidden])'); }
+  async function open(id){ await page.evaluate(()=>{location.hash='#jobs';}); await page.locator('#view .row').filter({hasText:'ZZ TEST ' + id}).first().click(); await page.waitForSelector('#sheet:not([hidden])'); }
   async function startChange(search){
     await page.locator('#chgOpen').click(); await page.waitForSelector('#chgFind');
     await page.fill('#chgFind', search); await page.press('#chgFind', 'Enter');

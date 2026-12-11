@@ -20,8 +20,8 @@ const OUT = process.env.SHOTS || '';
   const m = page.locator('#modal');
 
   /* 1. the button says New quote and opens the sheet where you are: no list of stock first */
-  assert.equal(await page.locator('#newSaleTop').innerText(), 'New quote'); assert.equal(await page.getByRole('button', {name:'New sale', exact:true}).count(), 0);
-  await page.locator('#newSaleTop').click(); await m.getByLabel('Room name 1').waitFor();
+  assert.equal(await page.locator('#newSaleTop').textContent(), 'New quote'); assert.equal(await page.getByRole('button', {name:'New sale', exact:true}).count(), 0);
+  await page.getByRole('button', {name:/^New quote/}).click(); await m.getByLabel('Room name 1').waitFor();   /* the big button on the start screen */
   assert.equal(await page.evaluate(() => location.hash), '#today'); assert.match(await m.innerText(), /^New quote/);
   assert.deepEqual(await m.locator('.walkin-step > h4').allInnerTexts().then(a => a.map(t => t.replace(/\s+/g, ' ').trim())), ['1 ROOM', '2 SIZE', '3 FLOOR', '4 ACCESSORIES', '5 FITTING']);
   /* room: one tap */

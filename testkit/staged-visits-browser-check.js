@@ -24,7 +24,7 @@ const OUT = process.env.SHOTS || '';
   await page.goto(base); await page.locator('#chooseText').click({timeout:3000}).catch(() => {}); await page.fill('#mobile', '07700900001'); await page.click('#b1'); await page.waitForSelector('#code:visible');
   await page.fill('#code', /code: (\d{6})/.exec(texts.at(-1))[1]); await page.click('#b2');
   await page.waitForFunction(() => document.querySelector('#storeText')?.textContent === 'Shopify live');
-  const open = async id => { if (await page.locator('#sheet:not([hidden])').count()) await page.locator('#sheet').getByRole('button', {name:'Close', exact:true}).first().click(); await page.getByRole('button', {name:'All jobs', exact:true}).click(); await page.locator('#view .row').filter({hasText:'ZZ TEST ' + id}).first().click(); await page.waitForSelector('#sheet:not([hidden])'); };
+  const open = async id => { if (await page.locator('#sheet:not([hidden])').count()) await page.locator('#sheet').getByRole('button', {name:'Close', exact:true}).first().click(); await page.evaluate(()=>{location.hash='#jobs';}); await page.locator('#view .row').filter({hasText:'ZZ TEST ' + id}).first().click(); await page.waitForSelector('#sheet:not([hidden])'); };
   const sheet = () => page.locator('#sheet').innerText(), modal = page.locator('#modal');
   const setDate = async d => page.evaluate(v => { const el = document.querySelector('#preDate'); el.value = v; el.dispatchEvent(new Event('change', {bubbles:true})); }, d);
   const closed = () => page.waitForFunction(() => document.querySelector('#modal').hidden, null, {timeout:15000}).catch(async () => { throw Error(await modal.innerText()); });

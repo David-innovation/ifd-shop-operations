@@ -5,9 +5,21 @@
     "steps": [
       "On each shop computer choose Shop password at sign-in. Use the username shop and the password set by David. Owner and field-team text sign-ins remain separate. Keep David’s personal ChatGPT account off shared computers: this help desk does not open or search his private chats.",
       "Libby is Operations Manager. Declan leads sales while training as shop manager. Trish works in sales. Record the staff member handling a job in its notes when using a shared sign-in; the account history alone cannot identify the individual.",
-      "At opening, review Today: customer acceptances, work to price, missing confirmations, overdue time slots, holds and stock checks. Check Still to pay separately for retail and trade.",
+      "At opening, work down Needs doing on the start screen, urgent jobs first: customer acceptances, work to price, quotes to send, holds and stock checks. Check Still to pay separately for retail and trade.",
       "At closing, check unsent messages, tomorrow’s visits and fitting slots, unpaid materials, incomplete jobs and return visits. Leave a clear next action and named colleague on every unresolved job.",
       "For an unexpected result, stop that action, note the job reference and what happened, and raise it with Libby. Do not create another job or payment to work around an error."
+    ]
+  },
+  {
+    "title": "The start screen and finding a returning customer",
+    "tags": "today dashboard home start find customer search quote returning needs doing diary",
+    "steps": [
+      "The start screen has four buttons: New quote, Book a measure, Find stock and Find a customer. On every other page the same jobs are on the buttons along the top.",
+      "Needs doing is one list with the most urgent job first. Each job shows once, under the first thing it needs. Press a row to open the job.",
+      "Press Show all for the full list. That is where the buttons are, such as Price it, Send it, Ring them, Make job and Mark reviewed.",
+      "In the diary shows today and tomorrow. Press Open diary for the rest of the week.",
+      "Find a customer searches every quote and job ever saved, whether it is open, finished or cancelled. Type a name, mobile number, postcode, quote number or the floor they were quoted for. Words can go in any order.",
+      "A quote can only be found later if it was saved. Take a name and a mobile number on every quote and save it before the customer leaves, even when they are only thinking about it."
     ]
   },
   {
