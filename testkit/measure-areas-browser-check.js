@@ -89,7 +89,7 @@ const SHOTS = process.argv[2] || '';
   await page.locator('#mBooked').waitFor({timeout:15000}).catch(async e => { throw Error('booking did not finish: ' + (await m.innerText()).slice(-400)); });
   /* a box says it is booked and what the customer gets; nothing to fill in, and the job does not open by itself */
   const booked = await page.locator('#mBooked').innerText();
-  assert.match(booked, /Thank you, that’s booked\./); assert.match(booked, /Area Customer · .* · with Davy Snr/); assert.match(booked, /No reminder email, because no email address was taken/); assert.match(booked, /Davy Snr texts them their time slot before the visit/);
+  assert.match(booked, /Thank you, that’s booked\./); assert.match(booked, /Area Customer · .* · with Davy Snr/); assert.match(booked, /No emails, because no email address was taken/); assert.match(booked, /Davy Snr texts them their time slot before the visit/);
   assert.doesNotMatch(booked, /Arrival time not confirmed|Choose a time/i); assert.equal(await page.locator('#mBooked input, #mBooked select').count(), 0);
   await m.getByRole('button', {name:'Done', exact:true}).click(); await page.waitForFunction(() => document.querySelector('#modal').hidden);
   assert.ok(await page.locator('#sheet').isHidden(), 'booking a measure does not open the job');
