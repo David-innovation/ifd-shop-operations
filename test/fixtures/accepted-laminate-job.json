@@ -1,0 +1,355 @@
+{
+ "id": "lam",
+ "v": 1,
+ "ref": "ZZ-lam",
+ "source": "catalogue",
+ "status": "open",
+ "type": "Fitting",
+ "sizeCheck": "verified",
+ "customer": {
+  "name": "ZZ TEST lam",
+  "phone": "07700900555",
+  "address": "1 Test Street",
+  "postcode": "G81 1XP"
+ },
+ "brief": {
+  "choices": [
+   {
+    "k": "c",
+    "title": "Royale Oak 12mm Herringbone Laminate",
+    "unit": "packs",
+    "variantId": "gid://shopify/ProductVariant/701"
+   }
+  ]
+ },
+ "rooms": {
+  "r0": {
+   "n": 1,
+   "name": "Room 1",
+   "len": 4,
+   "wid": 3,
+   "area": 12,
+   "want": "c",
+   "status": "verified",
+   "source": "estimator",
+   "verBy": "Test",
+   "spec": {
+    "floor": "flooring",
+    "underlay": true,
+    "beading": true
+   }
+  },
+  "r1": {
+   "n": 2,
+   "name": "Room 2",
+   "len": 4,
+   "wid": 2,
+   "area": 8,
+   "want": "c",
+   "status": "verified",
+   "source": "estimator",
+   "verBy": "Test",
+   "spec": {
+    "floor": "flooring",
+    "underlay": true,
+    "beading": true
+   }
+  }
+ },
+ "lines": {
+  "l1xx8xj": {
+   "n": 1,
+   "internalId": "",
+   "internalKey": "",
+   "variantId": "gid://shopify/ProductVariant/701",
+   "title": "Royale Oak 12mm Herringbone Laminate",
+   "sub": "1.836 m² per pack",
+   "unit": "packs",
+   "qty": 12,
+   "price": 0,
+   "state": "todo",
+   "picked": false,
+   "checked": false,
+   "cov": 1.836,
+   "rooms": "Room 1, Room 2",
+   "hold": "draft",
+   "holdRef": "#D1"
+  },
+  "l2xfuv6": {
+   "n": 2,
+   "title": "Flooring",
+   "sub": "",
+   "unit": "items",
+   "qty": 1,
+   "hold": "none",
+   "price": 242.16
+  },
+  "l3xzsid": {
+   "n": 3,
+   "internalId": "",
+   "internalKey": "",
+   "variantId": "gid://shopify/ProductVariant/9101",
+   "title": "15 m2 Premium Quality Silver Underlay · 1 Roll",
+   "sub": "for underlay — 15 m2 premium quality silver underlay · 1 roll for Room 1, Room 2, 20 m² needed",
+   "unit": "rolls",
+   "qty": 2,
+   "price": 119.8,
+   "state": "todo",
+   "picked": false,
+   "checked": false,
+   "rooms": "Room 1, Room 2",
+   "acc": {
+    "label": "Underlay — 15 m2 Premium Quality Silver Underlay · 1 Roll",
+    "need": 20,
+    "unit": "m²"
+   },
+   "hold": "draft",
+   "holdRef": "#D1"
+  },
+  "l4xusik": {
+   "n": 4,
+   "title": "Beading",
+   "sub": "",
+   "unit": "lengths",
+   "qty": 11,
+   "price": 55,
+   "hold": "pick",
+   "state": "todo",
+   "picked": false,
+   "checked": false
+  },
+  "l5xpj35": {
+   "n": 5,
+   "title": "Fitting",
+   "sub": "",
+   "unit": "items",
+   "qty": 1,
+   "hold": "none",
+   "price": 440
+  },
+  "l6xtcdn": {
+   "n": 6,
+   "title": "Fitting care package",
+   "sub": "",
+   "unit": "items",
+   "qty": 1,
+   "hold": "none",
+   "price": 30
+  },
+  "l7xvy98": {
+   "n": 7,
+   "title": "Delivery",
+   "sub": "",
+   "unit": "items",
+   "qty": 1,
+   "hold": "none",
+   "price": 25
+  }
+ },
+ "quotes": {
+  "qmxip6ci981gz9t": {
+   "n": 1,
+   "at": "2026-12-11T08:01:44.913Z",
+   "by": "u_test",
+   "byName": "David Test",
+   "lines": [
+    {
+     "label": "Flooring",
+     "price": 242.16,
+     "key": "flooring",
+     "calc": "20.00 m² of Royale Oak 12mm Herringbone Laminate + 10% = 22.00 m²: 12 packs of 1.836 m² × £20.18"
+    },
+    {
+     "label": "Underlay",
+     "price": 119.8,
+     "key": "underlay",
+     "calc": "20.00 m² for Room 1, Room 2: 2 × 15 m2 Premium Quality Silver Underlay · 1 Roll (covers 15 m² each) × £59.90",
+     "pick": "gid://shopify/ProductVariant/9101"
+    },
+    {
+     "label": "Beading",
+     "price": 55,
+     "key": "beading",
+     "calc": "About 26.00 m round the walls, so 11 lengths of 2.4 m × £5.00",
+     "needQty": 11,
+     "needUnit": "lengths"
+    },
+    {
+     "label": "Fitting",
+     "price": 440,
+     "key": "fitting",
+     "calc": "Herringbone laminate fitting, 20.00 m² × £22.00 per m² = £440.00"
+    },
+    {
+     "label": "Fitting care package",
+     "price": 30,
+     "key": "arrangement",
+     "calc": "Room 1: 12.00 m² × £1.50; Room 2: 8.00 m² × £1.50. Includes VAT. Worked out on the fitted floor area only, not on carpet waste. The care package: booking and managing the fitter, customer care before and after the fit, and taking away offcuts and packaging. Paid to the shop; the fitter's rate is unchanged."
+    },
+    {
+     "label": "Delivery",
+     "price": 25,
+     "key": "delivery",
+     "calc": "One delivery charge per order, including VAT. Included for fitting and delivery; no charge for collection."
+    }
+   ],
+   "total": 911.96,
+   "rates": {
+    "fitVinyl": 5,
+    "fitVinylMin": 120,
+    "arrangeSoft": 1,
+    "arrangeClick": 1.5,
+    "arrangeBonded": 2,
+    "delivery": 25,
+    "prepScreed": 14,
+    "prepPlywood": 14,
+    "runnerTape": 20,
+    "runnerWhip": 12,
+    "fitCarpet": 5,
+    "fitCarpetMin": 120,
+    "fitHslMin": 150,
+    "underlay10": 5.99,
+    "underlay12": 7.99,
+    "gripper": 1,
+    "gripperLen": 1.52,
+    "underlayRollW": 1.37,
+    "doorBar": 9.99,
+    "uplift": 1.5,
+    "disposal": 2.5,
+    "furniture": 30,
+    "fitGlueStraight": 18,
+    "fitGluePattern": 25,
+    "fitGlueTile": 20,
+    "fitGlueBasket": 35,
+    "fitGlueBorder": 30,
+    "fitGlueMin": 200,
+    "lvtGlue": 5,
+    "lvtPrep": 14,
+    "lvtPrepMin": 150,
+    "fitEngHerringbone": 30,
+    "fitEngStraight": 22,
+    "glue": 11,
+    "fitLaminate": 10,
+    "fitLvt": 10,
+    "fitLaminatePattern": 22,
+    "fitLvtPattern": 22,
+    "fitStraightMin": 120,
+    "fitPatternMin": 200,
+    "prep": 14,
+    "beading": 5,
+    "beadingLen": 2.4,
+    "waste": 10,
+    "handlingFee": 20,
+    "discounts": "5, 10, 15, 20"
+   },
+   "supply": {
+    "groups": [],
+    "problems": []
+   },
+   "packs": {
+    "groups": [
+     {
+      "choice": "c",
+      "variantId": "gid://shopify/ProductVariant/701",
+      "internalId": "",
+      "internalKey": "",
+      "title": "Royale Oak 12mm Herringbone Laminate",
+      "area": 20,
+      "names": [
+       "Room 1",
+       "Room 2"
+      ],
+      "cov": 1.836,
+      "waste": 10,
+      "required": 22,
+      "packs": 12
+     }
+    ],
+    "problems": [],
+    "signature": "[{\"room\":\"r0\",\"area\":12,\"spec\":{\"floor\":\"flooring\",\"underlay\":true,\"beading\":true},\"choice\":\"c\",\"variant\":\"gid://shopify/ProductVariant/701\"},{\"room\":\"r1\",\"area\":8,\"spec\":{\"floor\":\"flooring\",\"underlay\":true,\"beading\":true},\"choice\":\"c\",\"variant\":\"gid://shopify/ProductVariant/701\"}]"
+   },
+   "cuttingApproval": "",
+   "options": {
+    "carpetRate": 0,
+    "flooringRate": 0,
+    "underlay": "10",
+    "underlayFloor": {
+     "id": "gid://shopify/ProductVariant/9101",
+     "title": "15 m2 Premium Quality Silver Underlay · 1 Roll",
+     "cov": 15,
+     "pack": 59.9,
+     "rrp": 0,
+     "clash": 0
+    },
+    "lvtBorder": false,
+    "roomUnderlayPrices": {
+     "gid://shopify/ProductVariant/9101": {
+      "id": "gid://shopify/ProductVariant/9101",
+      "title": "15 m2 Premium Quality Silver Underlay · 1 Roll",
+      "cov": 15,
+      "pack": 59.9,
+      "rrp": 0,
+      "clash": 0
+     },
+     "gid://shopify/ProductVariant/9102": {
+      "id": "gid://shopify/ProductVariant/9102",
+      "title": "1.8mm Thermo-X UFH Underlay · 1 Roll",
+      "cov": 10,
+      "pack": 70,
+      "rrp": 0,
+      "clash": 0
+     }
+    }
+   },
+   "charges": {
+    "version": 1,
+    "orderType": "Fitting"
+   }
+  }
+ },
+ "pre": {},
+ "fitter": "Tess",
+ "date": "2026-12-14",
+ "slot": "",
+ "diary": false,
+ "diaryAuto": true,
+ "fitterDue": 440,
+ "total": 911.96,
+ "accepted": {
+  "at": "2026-12-11T08:01:45.402Z",
+  "by": "u_test",
+  "byName": "David Test",
+  "q": "qmxip6ci981gz9t",
+  "total": 911.96,
+  "type": "Fitting",
+  "packs": {
+   "groups": [
+    {
+     "choice": "c",
+     "variantId": "gid://shopify/ProductVariant/701",
+     "internalId": "",
+     "internalKey": "",
+     "title": "Royale Oak 12mm Herringbone Laminate",
+     "area": 20,
+     "names": [
+      "Room 1",
+      "Room 2"
+     ],
+     "cov": 1.836,
+     "waste": 10,
+     "required": 22,
+     "packs": 12
+    }
+   ],
+   "problems": [],
+   "signature": "[{\"room\":\"r0\",\"area\":12,\"spec\":{\"floor\":\"flooring\",\"underlay\":true,\"beading\":true},\"choice\":\"c\",\"variant\":\"gid://shopify/ProductVariant/701\"},{\"room\":\"r1\",\"area\":8,\"spec\":{\"floor\":\"flooring\",\"underlay\":true,\"beading\":true},\"choice\":\"c\",\"variant\":\"gid://shopify/ProductVariant/701\"}]"
+  }
+ },
+ "drafts": {
+  "9001": {
+   "id": "gid://shopify/DraftOrder/9001",
+   "name": "#D1",
+   "closed": false
+  }
+ }
+}

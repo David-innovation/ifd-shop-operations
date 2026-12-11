@@ -70,6 +70,18 @@
     ]
   },
   {
+    "title": "Customer changes their mind after saying yes",
+    "tags": "change product swap different floor laminate spc lvt handling fee restocking price difference changed mind",
+    "steps": [
+      "Open the job, go to Items and press Change product. This is for a job the customer has already said yes to. Before they have said yes, change what they picked and price the quote again instead.",
+      "Choose the floor that is changing, then search for the floor they want instead. Floor Pilot works out the packs from the measured sizes, the difference in price, and the new total. You do not type any prices.",
+      "A handling fee is added automatically when the old floor has already been picked into a bay or ordered from a supplier. It is a percentage of the old floor’s price, set by David in Setup, Price list. Staff cannot take it off. If nothing has been picked or ordered there is no fee.",
+      "Say whether the new floor comes from our stock or is ordered in, type your name and press Change the product. The old stock is released in Shopify, the new floor is reserved or sent to To order, and any to-do for the warehouse or the supplier is added to Tasks.",
+      "Tell the customer the new total before you save. The job shows what is still to pay the shop, or the credit to refund. A job that was in the diary comes out until the new floor is paid for, picked and checked; its day stays pencilled in.",
+      "It only swaps one boxed floor for another of the same type (laminate, click vinyl). It stops and says why for carpet and sheet vinyl, for a change of floor type that needs different accessories, and for goods that have already arrived for the job. Raise those with David."
+    ]
+  },
+  {
     "title": "Herringbone inspection and preparation",
     "tags": "plywood screed prep uneven floor required conditional charge",
     "steps": [

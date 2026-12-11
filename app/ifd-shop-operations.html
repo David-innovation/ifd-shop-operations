@@ -1188,14 +1188,15 @@ window.IFDLogic = (function(){
      out a figure for each line. Staff click to use it, change it, or type their own: nothing is priced without a person
      choosing to. A discount comes off the shop's part only, never off fitting money that goes to the fitter. */
   var PRICE_DEFAULTS = {fitVinyl:5,fitVinylMin:120,arrangeSoft:1,arrangeClick:1.5,arrangeBonded:2,delivery:25,prepScreed:14, prepPlywood:14, runnerTape:20, runnerWhip:12, fitCarpet:5, fitCarpetMin:120, fitHslMin:150, underlay10:5.99, underlay12:7.99, gripper:1, gripperLen:1.52, underlayRollW:1.37, doorBar:9.99, uplift:1.5, disposal:2.5, furniture:30,
-    fitGlueStraight:18, fitGluePattern:25, fitGlueTile:20, fitGlueBasket:35, fitGlueBorder:30, fitGlueMin:200, lvtGlue:5, lvtPrep:14, lvtPrepMin:150, fitEngHerringbone:30, fitEngStraight:22, glue:11, fitLaminate:10, fitLvt:10, fitLaminatePattern:22, fitLvtPattern:22, fitStraightMin:120, fitPatternMin:200, prep:14, beading:5, beadingLen:2.4, waste:10, discounts:'5, 10, 15, 20'};
-  var PRICE_PLAIN = {gripperLen:1, beadingLen:1, underlayRollW:1, waste:1};     /* lengths and a percentage, not money */
+    fitGlueStraight:18, fitGluePattern:25, fitGlueTile:20, fitGlueBasket:35, fitGlueBorder:30, fitGlueMin:200, lvtGlue:5, lvtPrep:14, lvtPrepMin:150, fitEngHerringbone:30, fitEngStraight:22, glue:11, fitLaminate:10, fitLvt:10, fitLaminatePattern:22, fitLvtPattern:22, fitStraightMin:120, fitPatternMin:200, prep:14, beading:5, beadingLen:2.4, waste:10, handlingFee:20, discounts:'5, 10, 15, 20'};
+  var PRICE_PLAIN = {gripperLen:1, beadingLen:1, underlayRollW:1, waste:1, handlingFee:1};     /* lengths and a percentage, not money */
   var PRICE_FIELDS = [['fitVinyl','Sheet vinyl fitting paid to the fitter, per m² (shop adds its £1 aftercare)'],['fitVinylMin','Sheet vinyl fitting minimum'],['prepScreed','Screed preparation, per m²'],['prepPlywood','Plywood preparation, per m²'],['runnerTape','Runner taping, per metre of edge (both sides)'],['runnerWhip','Runner whipping, per metre of edge (both sides)'],['fitGlueStraight','Glue-down LVT straight fitting, per m²'],['fitGluePattern','Glue-down LVT herringbone / chevron fitting, per m²'],['fitGlueTile','Glue-down LVT tile fitting, per m²'],['fitGlueBasket','Glue-down LVT basket weave fitting, per m²'],['fitGlueBorder','Glue-down LVT bordered fitting, per m²'],['fitGlueMin','Glue-down LVT fitting minimum per job'],['lvtGlue','Glue-down LVT adhesive, per m²'],['lvtPrep','Glue-down LVT preparation, per m²'],['lvtPrepMin','Glue-down LVT preparation minimum per job'],['fitCarpet', 'Carpet fitting, per m² of floor'], ['fitCarpetMin', 'Carpet fitting, least charge'], ['fitHslMin', 'Carpet fitting, least charge with a hall, stairs and landing'],
     ['underlay10', 'Super Soft 10mm underlay, per m²'], ['underlay12', 'Superior 12mm underlay, per m² (10mm + £2)'], ['gripper', 'Gripper, per length'], ['gripperLen', 'Length of a gripper strip, in metres'], ['underlayRollW', 'Width of a carpet underlay roll, in metres'], ['doorBar', 'Door bar, each'],
     ['uplift', 'Uplift old flooring, per m²'], ['disposal', 'Disposal of old flooring, per m²'], ['furniture', 'Moving furniture, per room'],
     ['fitEngHerringbone', 'Engineered wood fitting, herringbone, per m²'], ['fitEngStraight', 'Engineered wood fitting, straight plank, per m²'], ['glue', 'Engineered wood full-spread glue, per m²'],
     ['fitLaminate', 'Straight laminate fitting, per m²'], ['fitLvt', 'Straight click vinyl fitting, per m²'], ['fitLaminatePattern', 'Herringbone / chevron laminate fitting, per m²'], ['fitLvtPattern', 'Herringbone / chevron click vinyl fitting, per m²'], ['fitStraightMin', 'Straight flooring fitting minimum per job'], ['fitPatternMin', 'Pattern flooring fitting minimum per job'], ['prep', 'Engineered floor preparation estimate, per m²'], ['beading', 'Beading, per length'], ['beadingLen', 'Length of a beading strip, in metres'],
-    ['waste', 'Extra added to flooring for cuts and waste, %']];
+    ['waste', 'Extra added to flooring for cuts and waste, %'],
+    ['handlingFee', 'Handling fee when a customer changes product after the old one is picked or ordered, % of its price']];
   PRICE_FIELDS.unshift(['arrangeSoft','Care package (shop): carpet / sheet vinyl, per fitted m² incl VAT'],['arrangeClick','Care package (shop): laminate / click LVT / SPC, per fitted m² incl VAT'],['arrangeBonded','Care package (shop): engineered wood / glue-down LVT, per fitted m² incl VAT'],['delivery','Delivery per fitting or delivery order, incl VAT (collection £0)']);
   function jobFees(job,saved,goods){
     var out={},list=priceList(saved),bits=[],amount=0,missing=[];goods=goods||{};
@@ -1316,6 +1317,123 @@ window.IFDLogic = (function(){
     featureStripItems(job).forEach(x=>out[x.key]={amount:round2(x.qty*x.unitPrice),needQty:x.qty,needUnit:'lengths',text:x.text});
     var sprayRooms=vinylSprayRooms(job,g);if(sprayRooms.length)out.vinylSpray={amount:sprayRooms.length*10,needQty:sprayRooms.length,needUnit:'cans',text:sprayRooms.length+' can(s) × £10.00 — one per sheet vinyl area: '+sprayRooms.map(r=>r.name||'Room').join(', ')};
     Object.assign(out,jobFees(job,saved,g));
+    return out;
+  }
+  /* ---------- a change of product after the customer has said yes ----------
+     Like for like only: one boxed floor for another. The quote the customer agreed to is kept line for line. The only
+     lines that move are the ones the product moves (the floor itself, and fitting or the care package where their rate
+     differs), and they move by the difference between the two products at today's prices, less the same discount.
+     A handling fee is due when the old product has already been picked into a bay or ordered from a supplier.
+     The screen shows this plan, and the server works it out again from the job before anything is saved. */
+  var AMEND_MOVES = {flooring:1, fitting:1, arrangement:1};
+  function amendOldLines(job, from){
+    return stockLines(job).filter(function(l){ return l.unit === 'packs' && !l.acc && ((!!from.variantId && l.variantId === from.variantId) || (!!from.internalKey && l.internalKey === from.internalKey)); });
+  }
+  /* why a handling fee is due on an item being taken off a job: 'picked' (it is in a bay), 'ordered' (the order has gone to a supplier), or '' */
+  function amendFeeWhy(l, placed){
+    if (!l) return '';
+    if (l.picked || lineAllocated(l)) return 'picked';
+    if (l.hold === 'supplier' && (l.deliveryId ? !!(placed && placed[l.deliveryId]) : (l.state === 'ordered' && validISO(l.due)))) return 'ordered';
+    return '';
+  }
+  function amendChoice(to, k){
+    var o = {k:k, title:String((to && to.title) || '').trim().slice(0, 200)};
+    ['variantId', 'internalId', 'internalKey', 'type', 'unit'].forEach(function(f){ if (to && to[f]) o[f] = String(to[f]).slice(0, 300); });
+    if (to && num(to.coverage) > 0) o.coverage = num(to.coverage);
+    if (to && to.integratedUnderlay) o.integratedUnderlay = true;
+    if (to && to.typed) o.typed = true;
+    return o;
+  }
+  /* products on an accepted job that could be swapped, with the reason when one cannot */
+  function amendable(job){
+    if (!job || job.status !== 'open' || !job.accepted) return [];
+    return briefOf(job).choices.map(function(c){
+      var rooms = roomsOf(job).filter(function(r){ var x = choiceOf(job, r); return x && x.k === c.k; }), lines = amendOldLines(job, c), why = '';
+      if (job.invoice && job.invoice.number) why = 'VAT invoice ' + job.invoice.number + ' has already been issued for this job, so the product cannot be changed here without a credit note. Ask the owner.';
+      else if (!rooms.length) why = 'No measured room is set against it.';
+      else if (c.unit === 'm' || rooms.some(function(r){ return (specOf(r) || {}).floor !== 'flooring'; })) why = 'Carpet and sheet vinyl are cut to a cutting plan, so they cannot be swapped here yet. Cancel the job and quote it again, or ask the owner.';
+      else if (!lines.length) why = 'It is not on this job’s items.';
+      return {choice:c, rooms:rooms.map(function(r){ return r.name || 'Room'; }), lines:lines, why:why};
+    });
+  }
+  function amendPlan(job, k, to, goods, goodsTo, saved, placed){
+    var out = {ready:false, problems:[], rows:[], gone:[], fee:{applies:false, pct:0, base:0, amount:0, why:[]}, diff:0}, list = priceList(saved), bad = function(t){ if (out.problems.indexOf(t) === -1) out.problems.push(t); };
+    if (!job || job.status !== 'open'){ bad('This job is not open.'); return out; }
+    if (!job.accepted){ bad('The customer has not said yes to a quote on this job yet. Change the quote instead.'); return out; }
+    if (job.invoice && job.invoice.number){ bad('VAT invoice ' + job.invoice.number + ' has already been issued for this job, so the product cannot be changed here without a credit note. Ask the owner.'); return out; }
+    var q1 = quotesOf(job).filter(function(q){ return q.k === job.accepted.q; })[0];
+    if (!q1){ bad('The quote the customer agreed to is not on this job, so the difference cannot be worked out here.'); return out; }
+    var from = briefChoice(briefOf(job), k);
+    if (!from){ bad('Choose the product that is changing.'); return out; }
+    out.from = from; out.q1 = q1; out.total1 = round2(job.total);
+    var rooms = roomsOf(job).filter(function(r){ var x = choiceOf(job, r); return x && x.k === k; });
+    if (!rooms.length) bad('No measured room is set against ' + from.title + '.');
+    if (from.unit === 'm' || rooms.some(function(r){ return (specOf(r) || {}).floor !== 'flooring'; })){ bad('Carpet and sheet vinyl are cut to a cutting plan, so they cannot be swapped here yet. Cancel the job and quote it again, or ask the owner.'); return out; }
+    out.gone = amendOldLines(job, from);
+    if (!out.gone.length) bad(from.title + ' is not on this job’s items, so there is nothing to swap.');
+    out.gone.forEach(function(l){
+      if (l.hold === 'web' || l.hold === 'order') bad(l.title + ' came in on a website order, which this cannot change. Ask the owner.');
+      else if (l.hold === 'reserved' || supplyOf(l).got > 0) bad(l.title + ' has already arrived for this job. Ask the owner before changing it.');
+      else if (l.hold !== 'draft' && l.hold !== 'supplier') bad(l.title + ' cannot be changed from here. Ask the owner.');
+    });
+    if (!to || !String(to.title || '').trim()) return out;                      /* nothing picked yet */
+    var nw = amendChoice(to, k); out.to = nw;
+    if (nw.unit === 'm') bad('Choose a boxed floor. A carpet or sheet vinyl needs its own quote.');
+    if (/^gid:\/\/floor-pilot\//.test(nw.variantId || '')) bad('Clearance stock cannot be swapped in from here. Add it as its own sale.');
+    if ((nw.variantId && nw.variantId === from.variantId) || (nw.internalKey && nw.internalKey === from.internalKey)) bad('That is the product already on the job.');
+    if (briefOf(job).choices.some(function(c){ return c.k !== k && ((nw.variantId && c.variantId === nw.variantId) || (nw.internalKey && c.internalKey === nw.internalKey)); })) bad(nw.title + ' is already on this job for another room. Ask the owner.');
+    if (out.problems.length) return out;
+    var job2 = JSON.parse(JSON.stringify(job)); job2.id = job.id;
+    job2.brief.choices = (job2.brief.choices || []).map(function(c){ return c && c.k === k ? nw : c; });
+    var g1 = goods || {}, g2 = Object.assign({}, g1); g2[k] = goodsTo || {};
+    var opt = q1.options || {}, c1 = catalogue(job, saved, g1, opt), c2 = catalogue(job2, saved, g2, opt), onQuote = {}, seen = {}, moved = {};
+    quoteLines(q1).forEach(function(l){ if (l.key) onQuote[l.key] = l; });
+    if (!onQuote.flooring){ bad('The agreed quote has no Flooring price line, so the difference cannot be worked out here. Ask the owner.'); return out; }
+    if (!c1.flooring || !(num(c1.flooring.amount) > 0)) bad('There is no price in Shopify for ' + from.title + ' now, so the difference cannot be worked out. Ask the owner.');
+    if (!c2.flooring || !(num(c2.flooring.amount) > 0)) bad('There is no price or pack size in Shopify for ' + nw.title + '. Put that right in Shopify first.');
+    Object.keys(c1).concat(Object.keys(c2)).forEach(function(key){
+      if (seen[key]) return; seen[key] = 1;
+      var a = c1[key], z = c2[key];
+      if (!!a === !!z && (!a || (round2(a.amount) === round2(z.amount) && num(a.needQty) === num(z.needQty)))) return;
+      if (AMEND_MOVES[key]){ if (onQuote[key]) moved[key] = 1; return; }
+      if (!a || !z || onQuote[key]) bad('This change would also alter ' + String((onQuote[key] && onQuote[key].label) || key).toLowerCase() + ', so it is not a like for like swap. Cancel the job and quote it again, or ask the owner.');
+    });
+    if (out.problems.length) return out;
+    var pct = q1.discount ? num(q1.discount.pct) : 0;
+    out.lines2 = (Array.isArray(q1.lines) ? q1.lines : []).map(function(l){
+      var n = JSON.parse(JSON.stringify(l));
+      if (!l || !l.key || !moved[l.key]) return n;
+      var a = c1[l.key], z = c2[l.key];
+      if (!(num(a.amount) > 0) || !(num(z.amount) > 0)){ bad('There is no ' + String(l.label).toLowerCase() + ' rate for ' + (num(z.amount) > 0 ? from.title : nw.title) + ', so the difference cannot be worked out here. Ask the owner.'); return n; }
+      var fullOld = num(l.full) > num(l.price) ? num(l.full) : num(l.price), fullNew = Math.max(0, round2(fullOld + num(z.amount) - num(a.amount)));
+      n.price = discounted(l.label, fullNew, pct); if (n.price < fullNew) n.full = fullNew; else delete n.full;
+      delete n.rrp; n.calc = z.text || '';
+      if (!(n.price > 0)) bad('The new ' + String(l.label).toLowerCase() + ' price comes to nothing. Ask the owner.');
+      out.rows.push({key:l.key, label:l.label, was:round2(l.price), now:n.price});
+      return n;
+    });
+    var pp = packPlan(job2, g2, saved); pp.problems.forEach(bad);
+    out.packs = pp; out.group = pp.groups.filter(function(g){ return g.choice === k; })[0] || null;
+    if (!out.group && !pp.problems.length) bad('The packs needed of ' + nw.title + ' could not be worked out.');
+    if (out.problems.length) return out;
+    var total2q = round2(out.lines2.reduce(function(t, l){ return t + num(l.price); }, 0));
+    out.quoteTotal2 = total2q; out.diff = round2(total2q - quoteTotal(q1));
+    /* the fee: a share of what was agreed for the old floor */
+    var whys = {}; out.gone.forEach(function(l){ var w = amendFeeWhy(l, placed); if (w) whys[w] = 1; });
+    var base = num(onQuote.flooring.price), kinds = {};
+    roomsOf(job).forEach(function(r){ if ((specOf(r) || {}).floor === 'flooring'){ var x = choiceOf(job, r); kinds[x ? x.k : '?'] = 1; } });
+    if (Object.keys(kinds).length > 1){
+      var og = ((q1.packs && q1.packs.groups) || packPlan(job, g1, saved).groups).filter(function(g){ return g.choice === k; })[0], part = og ? num(og.packs) * num((g1[k] || {}).pack) : 0;
+      if (part > 0 && part < num(c1.flooring.amount)) base = round2(base * part / num(c1.flooring.amount));
+    }
+    out.fee.pct = num(list.handlingFee); out.fee.why = Object.keys(whys); out.fee.base = round2(base);
+    out.fee.applies = out.fee.why.length > 0 && out.fee.pct > 0;
+    out.fee.amount = out.fee.applies ? round2(base * out.fee.pct / 100) : 0;
+    out.feeLine = out.fee.amount > 0 ? {label:'Handling fee: change of product', price:out.fee.amount, calc:out.fee.pct + '% of ' + money(out.fee.base) + ': the old floor was already ' + out.fee.why.map(function(w){ return w === 'picked' ? 'picked' : 'ordered'; }).join(' and ')} : null;
+    out.total2 = round2(num(job.total) + out.diff + out.fee.amount);
+    out.fitterDue2 = job.type === 'Fitting' ? Math.max(0, round2(num(job.fitterDue) + quoteParts({lines:out.lines2}).fitTotal - quoteFitting(q1))) : round2(num(job.fitterDue));
+    out.balance2 = round2(out.total2 - (job.type === 'Fitting' ? Math.min(out.fitterDue2, out.total2) : 0) - paidOf(job));
+    out.job2 = job2; out.ready = true;
     return out;
   }
   /* a discount comes off every line the shop is paid for, to the penny, and never off the fitter's money */
@@ -1854,7 +1972,8 @@ window.IFDLogic = (function(){
     preOf:preOf, isMeasure:isMeasure, isInspection:isInspection, latestInspection:latestInspection, preArrivalState:preArrivalState, preTries:preTries, preLate:preLate,
     herringboneScope:herringboneScope,herringboneInspection:herringboneInspection, checksOutstanding:checksOutstanding, sizeEffect:sizeEffect, newlyShort:newlyShort, roomsFromQuote:roomsFromQuote, spareFromText:spareFromText,
     isOff:isOff, offClashes:offClashes, outwardOf:outwardOf, tidyPost:tidyPost, postLetters:postLetters, areaGroup:areaGroup, inArea:inArea,
-    attrMap:attrMap, orderToJob:orderToJob, isSampleOrder:isSampleOrder, inboxWorthy:inboxWorthy, productQuery:productQuery };
+    attrMap:attrMap, orderToJob:orderToJob, isSampleOrder:isSampleOrder, inboxWorthy:inboxWorthy, productQuery:productQuery,
+    AMEND_MOVES:AMEND_MOVES, amendable:amendable, amendPlan:amendPlan, amendFeeWhy:amendFeeWhy, amendOldLines:amendOldLines, amendChoice:amendChoice };
 })();
 </script>
 <script>
@@ -3324,7 +3443,8 @@ function drawSheet(){
       drafts.map(d => d.orderId ? adminLink('orders', d.orderId, 'Order ' + d.orderName + ' in Shopify') : adminLink('draft_orders', d.id, 'Draft ' + d.name + ' in Shopify')),
       c.shopifyId ? adminLink('customers', c.shopifyId, 'Customer in Shopify') : null));
 
-  const itemsCard = h('div', {class:'card'}, h('h3', {}, 'Items', h('span', {class:'bar'}, btn('Check live stock', () => checkLive(job), 'sm'), open ? btn('Add items', () => saleDialog(job), 'sm') : null)),
+  const itemsCard = h('div', {class:'card'}, h('h3', {}, 'Items', h('span', {class:'bar'}, btn('Check live stock', () => checkLive(job), 'sm'), open ? btn('Add items', () => saleDialog(job), 'sm') : null, open && canAmend(job) ? btn('Change product', () => changeProductDialog(job), 'sm', {id:'chgOpen'}) : null)),
+    replacedDrafts(job),
     takeDone() ? null : h('p', {class:'small muted', text:'Awaiting opening stocktake: stock figures are not confirmed yet.'}),
     lines.length ? lines.map(l => lineBlock(job, l)) : h('p', {class:'muted', text:'No items on this job yet.'}));
 
@@ -6431,6 +6551,245 @@ function saleItemsDialog(job){
     adding ? null : h('div', {class:'card'}, h('h3', {}, 'Paid today'), h('div', {class:'grid2'}, field('Amount', paid), field('How', how)), field('Notes', notes)),
     s.box), [btn('Cancel', closeModal), saveBtn]);
   openModal(dialog);
+}
+
+/* ---------- a change of product after the customer has said yes ----------
+   One boxed floor for another. The sums are the shop's rule (amendPlan): the difference between the two products, and a
+   handling fee when the old one is already picked or ordered. The order of work keeps stock safe: the new Shopify draft
+   is made first, then the job is saved by the server, and only then is the old draft deleted. If the last step fails the
+   stock is held twice, never sold twice, and the job says so until it is put right. */
+async function amendGoods(choices){
+  const goods = {};
+  if (choices.some(x => x.internalId)){
+    const response = await fetch('/api/supplier-ranges'); if (!response.ok) throw {code:'x', message:'The supplier price list could not load. Try again.'};
+    const ranges = (await response.json()).rows;
+    choices.filter(x => x.internalId).forEach(x => { const r = ranges.find(r => r.id === x.internalId); if (r){ const cov = Number(x.coverage) || Number(r.coverage) || 0; goods[x.k] = {ppm:r.sellingPrice, pack:r.roll ? 0 : L.round2(r.sellingPrice * cov), cov:cov, type:r.type || 'Carpet roll', title:x.title}; } });
+  }
+  const ids = Array.from(new Set(choices.filter(x => x.variantId).map(x => x.variantId)));
+  if (ids.length){ const d = await sq(Q_VARIANTS, {ids:ids}); (d.nodes || []).forEach(v => { if (!v) return; choices.filter(x => x.variantId === v.id).forEach(x => { goods[x.k] = catalogueGoods(v.product || {}, v); }); }); }
+  return goods;
+}
+async function amendDraft(ctx){
+  const tag = 'ops-' + uid(); let draft = null;
+  try { const d = await sm(M_DRAFT_CREATE, {input:draftInput(ctx, tag)}); draft = d.draftOrderCreate && d.draftOrderCreate.draftOrder; }
+  catch (e){
+    if (['server_unavailable', 'upstream_error', 'rate_limited'].indexOf(e.code) === -1) throw e;
+    await sleep(1500); let found;
+    try { const d = await sq(Q_DRAFT_TAG, {q:'tag:' + tag}); found = d.draftOrders.nodes[0]; }
+    catch (e2){ throw {user:'Shopify did not answer. Before trying again, look in Shopify under Orders, Drafts for one tagged ' + tag + '.'}; }
+    if (!found) throw {user:'Shopify did not answer and nothing was changed. Press the button again.'};
+    draft = found;
+  }
+  if (!draft) throw {user:'Shopify did not create the new draft. Nothing was changed.'};
+  return draft;
+}
+function amendLiveDrafts(job){ return Object.keys(job.drafts || {}).map(k => Object.assign({k:k}, job.drafts[k])).filter(d => d.id && !d.deleted && !d.replaced && !d.closed && !d.orderId); }
+function amendWhere(lines, placed){
+  const why = lines.map(l => L.amendFeeWhy(l, placed)), l0 = lines[0] || {};
+  if (why.indexOf('picked') !== -1) return {text:'Picked' + (lines.find(l => l.bay) ? ' into bay ' + lines.find(l => l.bay).bay : ''), tone:'warn'};
+  if (why.indexOf('ordered') !== -1) return {text:'Ordered' + (l0.supplier ? ' from ' + l0.supplier : ''), tone:'warn'};
+  if (l0.hold === 'supplier') return {text:'To be ordered in, not ordered yet', tone:''};
+  return {text:'Reserved in Shopify, not picked yet', tone:''};
+}
+/* nothing here may ever stop a job from opening, so both checks made while a job is drawn fail quietly */
+function canAmend(job){ try { return !!(job && job.accepted) && L.amendable(job).length > 0; } catch (e){ return false; } }
+/* an old draft that was replaced but could not be deleted at the time still holds its stock */
+function replacedDrafts(job){
+  let left = [];
+  try { left = Object.keys(job.drafts || {}).map(k => Object.assign({k:k}, job.drafts[k])).filter(d => d && d.id && d.replaced && !d.deleted); } catch (e){ return null; }
+  if (!left.length || job.status === 'cancelled') return null;
+  return left.map(d => h('div', {class:'banner bad', id:'chgOldDraft'}, h('p', {class:'grow', text:'Shopify draft ' + d.name + ' was replaced by ' + (d.replacedBy || 'a new draft') + ' when the product was changed, but it has not been deleted yet. Its stock is still held.'}),
+    btn('Delete the old draft', async e => {
+      const b = e.currentTarget; b.disabled = true;
+      try {
+        if (!needShop()) throw {code:'x', message:'Shopify is not connected.'};
+        await sm(M_DRAFT_DELETE, {input:{id:d.id}});
+        const p = {drafts:{}}; p.drafts[d.k] = {deleted:true};
+        await patchJob(job.id, p, 'Deleted draft ' + d.name + ' and released its stock: replaced by ' + (d.replacedBy || 'a new draft'));
+        toast('Old draft deleted. Its stock is released.');
+      } catch (err){ b.disabled = false; toast(err.code === 'x' ? err.message : explain(err, true), true); }
+    }, 'sm')));
+}
+function changeProductDialog(job){
+  if (!needShop() || !needDb()) return;
+  const cur = () => S.jobs.get(job.id) || job;
+  const s = sayer(), ok = L.amendable(job).filter(x => !x.why);
+  const F = {k:ok.length === 1 ? ok[0].choice.k : '', to:null, goods:null, goodsTo:null, placed:{}, plan:null, source:'', free:0, tracked:false, look:'', err:'', busy:false, saved:null, key:'amend-' + uid()};
+  const whichBox = h('div', {class:'radios', role:'radiogroup', 'aria-label':'Product that is changing', id:'chgWhich'}), sums = h('div', {id:'chgSums'});
+  const who = h('input', {class:'in', id:'chgBy', type:'text', placeholder:'Your first name', value:myName(), autocomplete:'off'});
+  const finder = productFinder('chgFind', (pr, v) => pick(v), (pr, v) => !L.isRoll(v, pr));
+  finder.input.placeholder = 'Search the floor they want instead, then press Enter';
+  /* the search box stays where it is while prices load, so typing in it is never interrupted */
+  const pickedBox = h('div', {id:'chgPickedBox'}), finderBox = h('div', {id:'chgFinderBox'}, finder.input, finder.results), toBox = h('div', {id:'chgTo'}, pickedBox, finderBox);
+  const line = (label, value, strong) => h('div', {class:'bar'}, h('span', {class:'grow', text:label}), h(strong ? 'b' : 'span', {class:'num', text:value}));
+  function compute(){ F.plan = F.k && F.goods ? L.amendPlan(cur(), F.k, F.to, F.goods, F.goodsTo || {}, S.prices, F.placed) : null; draw(); }
+  async function load(){
+    F.look = 'loading'; F.err = ''; draw();
+    try {
+      F.goods = await amendGoods(L.briefOf(cur()).choices);
+      const c = await runCmd('order.amend.check', {jobId:job.id, choice:F.k}); F.placed = c.placed || {};
+      F.look = 'ok';
+    } catch (e){ F.look = 'fail'; F.err = e.code === 'x' ? e.message : (e.message && e.code === 'order_amend' ? e.message : explain(e)); }
+    compute();
+  }
+  async function pick(v0){
+    F.to = null; F.goodsTo = null; F.source = ''; F.look = 'loading'; draw();
+    try {
+      const d = await sq(Q_VARIANTS, {ids:[v0.id]}), v = (d.nodes || [])[0];
+      if (!v || !v.product) throw {code:'x', message:'That product is no longer in Shopify.'};
+      const f = L.levelFigures(v);
+      F.to = catalogueChoice(v.product, v); F.goodsTo = catalogueGoods(v.product, v); F.tracked = !!F.to.variantId && f.tracked; F.free = f.total.available; F.look = 'ok';
+    } catch (e){ F.look = 'fail'; F.err = e.code === 'x' ? e.message : explain(e); }
+    compute();
+    if (F.plan && F.plan.ready){ F.source = F.tracked && F.free >= F.plan.group.packs ? 'stock' : 'supplier'; draw(); }
+  }
+  function draw(){
+    const now = cur(), p = F.plan;
+    whichBox.replaceChildren(...L.amendable(now).map(x => h('label', {class:'radio'},
+      h('input', {type:'radio', name:'chgWhich', value:x.choice.k, checked:F.k === x.choice.k, disabled:!!x.why || !!F.saved, onchange:() => { F.k = x.choice.k; load(); }}),
+      h('span', {}, h('b', {text:x.choice.title}), h('span', {class:'small muted', text:'  ' + x.rooms.join(', ')}), x.why ? h('p', {class:'small', text:x.why}) : h('div', {class:'meta'}, chip(L.fmtQty(x.lines.reduce((t, l) => t + (Number(l.qty) || 0), 0), 'packs')), chip(amendWhere(x.lines, F.placed).text, amendWhere(x.lines, F.placed).tone))))));
+    if (!L.amendable(now).length) whichBox.append(h('p', {class:'muted', text:'There is no product on this job to change.'}));
+    pickedBox.replaceChildren(); finderBox.hidden = !!F.to || !F.k;
+    if (F.to) pickedBox.append(h('div', {class:'bchoice', id:'chgPicked'}, h('div', {class:'grow'}, h('b', {text:F.to.title}), h('div', {class:'meta'}, F.goodsTo && F.goodsTo.pack ? chip(L.money(F.goodsTo.pack) + ' a pack, ' + F.goodsTo.cov + ' m²') : chip('No pack price in Shopify', 'bad'))), F.saved ? null : btn('Choose another', () => { F.to = null; F.goodsTo = null; F.source = ''; compute(); try { finder.input.focus(); } catch (e) {} }, 'sm')));
+    sums.replaceChildren();
+    if (F.look === 'loading'){ sums.append(h('p', {class:'small'}, h('span', {class:'spin'}), ' Reading prices and stock from Shopify')); return; }
+    if (F.look === 'fail'){ sums.append(h('div', {class:'banner bad'}, h('p', {class:'grow', text:'The prices could not be read. ' + F.err}), btn('Try again', load, 'sm'))); return; }
+    if (!p) return;
+    if (p.problems.length){ sums.append(h('div', {class:'banner bad', id:'chgProblems'}, h('div', {}, p.problems.map(t => h('p', {text:t}))))); return; }
+    if (!p.ready) return;
+    const g = p.group, paid = L.paidOf(now), why = p.fee.why.map(w => w === 'picked' ? 'picked' : 'ordered').join(' and ');
+    const canStock = F.tracked && F.free >= g.packs;
+    const stockSeg = h('div', {class:'seg', id:'chgSource'},
+      h('button', {type:'button', id:'chgStock', class:F.source === 'stock' ? 'on' : '', disabled:!canStock || !!F.saved, onclick:() => { F.source = 'stock'; draw(); }}, 'From our stock'),
+      h('button', {type:'button', id:'chgOrder', class:F.source === 'supplier' ? 'on' : '', disabled:!!F.saved, onclick:() => { F.source = 'supplier'; draw(); }}, 'Order it in'));
+    const stockText = !F.to.variantId ? 'This is a supplier product, so it is ordered in.' : !F.tracked ? 'Shopify is not counting stock for this, so it is ordered in.' : canStock ? L.fmtQty(F.free, 'packs') + ' free in Shopify.' : 'Only ' + L.fmtQty(Math.max(0, F.free), 'packs') + ' free in Shopify, so it has to be ordered in.';
+    const old = p.gone.map(l => { const w = L.amendFeeWhy(l, F.placed);
+      return L.fmtQty(l.qty, l.unit) + ' of ' + l.title + ': ' + (w === 'picked' ? 'already picked' + (l.bay ? ' into bay ' + l.bay : '') + '. A to-do is added to put it back into stock, and its hold in Shopify is released.'
+        : w === 'ordered' ? 'already ordered' + (l.supplier ? ' from ' + l.supplier : '') + '. A to-do is added to cancel it with the supplier or keep it as shop stock.'
+        : l.hold === 'supplier' ? 'not ordered yet, so it simply comes off the job.' : 'reserved but not picked, so its hold in Shopify is released.'); });
+    sums.append(
+      h('div', {class:'card', id:'chgMoney'}, h('h3', {}, 'What it does to the price'),
+        p.rows.length ? p.rows.map(r => line(r.label, L.money(r.was) + ' to ' + L.money(r.now))) : h('p', {class:'small', text:'The two products come to the same price.'}),
+        p.fee.amount > 0 ? line('Handling fee, ' + p.fee.pct + '% of ' + L.money(p.fee.base), L.money(p.fee.amount)) : null,
+        h('p', {class:'small', id:'chgFeeWhy', style:'font-weight:600', text:p.fee.amount > 0 ? 'The handling fee is due because the old floor is already ' + why + '.' : 'No handling fee: the old floor has not been picked or ordered.'}),
+        h('div', {class:'qtotal'}, h('span', {text:'New total (was ' + L.money(p.total1) + ')'}), h('b', {class:'num', id:'chgTotal', text:L.money(p.total2)})),
+        p.fitterDue2 !== L.round2(now.fitterDue) ? h('p', {class:'small', id:'chgFitter', text:'Fitting paid to the fitter on the day changes from ' + L.money(now.fitterDue) + ' to ' + L.money(p.fitterDue2) + '.'}) : null,
+        h('p', {class:'small', id:'chgBalance', style:'font-weight:600', text:'Paid to the shop so far: ' + L.money(paid) + '. ' + (p.balance2 > 0.004 ? 'Still to pay the shop after the change: ' + L.money(p.balance2) + '.' : p.balance2 < -0.004 ? 'The customer will be ' + L.money(-p.balance2) + ' in credit: record the refund on the job.' : 'Nothing more to pay the shop.')})),
+      h('div', {class:'card', id:'chgStockCard'}, h('h3', {}, 'The new floor'),
+        h('p', {text:L.fmtQty(g.packs, 'packs') + ' of ' + p.to.title + ' for ' + g.names.join(', ') + '.'}), h('p', {class:'small', id:'chgStockText', text:stockText}), stockSeg,
+        h('p', {class:'small muted', text:F.source === 'stock' ? 'Reserved in Shopify when you save, then it goes on the picking list.' : F.source === 'supplier' ? 'It goes to To order. The job waits until it has arrived and been checked.' : 'Choose where it is coming from.'})),
+      h('div', {class:'card', id:'chgOldCard'}, h('h3', {}, 'The old floor'), old.map(t => h('p', {class:'small', text:t})),
+        now.diary ? h('p', {class:'small', id:'chgDiary', style:'font-weight:600', text:'This job is in the diary' + (L.validISO(now.date) ? ' for ' + L.fmtDay(now.date) : '') + '. It comes out of the diary until the new floor is paid for, picked and checked. The day stays pencilled in.'}) : null));
+  }
+  const saveBtn = btn('Change the product', save, 'pri', {id:'chgSave'});
+  async function save(){
+    if (F.busy) return;
+    const name = who.value.trim(), p = F.plan, now = cur(), errs = [];
+    if (!F.saved){
+      if (!F.k) errs.push('Choose the product that is changing.');
+      else if (!F.to) errs.push('Search for the floor they want instead and choose it.');
+      else if (!p || !p.ready) errs.push((p && p.problems.join(' ')) || 'The figures are not ready yet. Give it a moment.');
+      else if (!F.source) errs.push('Say whether the new floor comes from our stock or is ordered in.');
+      if (!name) errs.push('Type your name.');
+      if (errs.length){ s.say(errs.join(' '), true); return; }
+    }
+    F.busy = true; saveBtn.disabled = true; myName(name);
+    try {
+      if (!F.saved){
+        const live = amendLiveDrafts(now), held = p.gone.filter(l => l.hold === 'draft'); let old = null;
+        if (held.length){ old = live.find(d => d.name === held[0].holdRef) || null; if (!old || held.some(l => l.holdRef !== old.name)) throw {user:'The Shopify draft holding the old floor cannot be found on this job. Ask the owner.'}; }
+        else if (live.length === 1) old = live[0];
+        else if (live.length > 1) throw {user:'This job has more than one Shopify draft, so the change has to be made by hand. Ask the owner.'};
+        if (old){
+          s.say('Checking the Shopify draft');
+          const d = await sq(Q_DRAFT, {id:old.id});
+          if (!d.draftOrder) throw {user:'Draft ' + old.name + ' is no longer in Shopify. Ask the owner.'};
+          if (d.draftOrder.order) throw {user:'Draft ' + old.name + ' has already been made into an order in Shopify, so it cannot be replaced from here. Ask the owner.'};
+          if (d.draftOrder.status !== 'OPEN') throw {user:'Draft ' + old.name + ' is no longer an open draft in Shopify, so it cannot be replaced from here. Ask the owner.'};
+        }
+        let draft = null;
+        if (old || F.source === 'stock'){
+          const kept = L.linesOf(now).filter(l => old && l.hold === 'draft' && l.holdRef === old.name && l.variantId && !p.gone.some(x => x.k === l.k));
+          const ids = Array.from(new Set(kept.map(l => l.variantId).concat(F.source === 'stock' ? [p.to.variantId] : []))), by = {};
+          if (ids.length){ s.say('Checking stock in Shopify'); const d = await sq(Q_VARIANTS, {ids:ids}); (d.nodes || []).forEach(v => { if (v) by[v.id] = v; }); }
+          const gone = kept.find(l => !by[l.variantId]); if (gone) throw {user:gone.title + ' is no longer in Shopify, so the draft cannot be rebuilt. Ask the owner.'};
+          if (F.source === 'stock'){
+            const v = by[p.to.variantId], f = v ? L.levelFigures(v) : null;
+            if (!v) throw {user:p.to.title + ' is no longer in Shopify.'};
+            if (!f.tracked) throw {user:'Shopify is not counting stock for ' + p.to.title + '. Choose Order it in.'};
+            if (f.total.available < p.group.packs) throw {user:'Only ' + L.fmtQty(Math.max(0, f.total.available), 'packs') + ' of ' + p.to.title + ' is free in Shopify now. Choose Order it in.'};
+          }
+          const lines = kept.map(l => ({key:l.k, kind:'stock', onQuote:true, source:'stock', variantId:l.variantId, title:l.title, unit:l.unit, roll:l.unit === 'm', qty:String(l.unit === 'm' ? Number(l.qty) / 10 : l.qty), unitPrice:Number(by[l.variantId].price) || 0}));
+          if (F.source === 'stock') lines.push({key:'new', kind:'stock', onQuote:true, source:'stock', variantId:p.to.variantId, title:p.to.title, unit:'packs', roll:false, qty:String(p.group.packs), unitPrice:Number(by[p.to.variantId].price) || 0});
+          p.lines2.forEach((l, i) => { if (Number(l.price) > 0) lines.push({key:'q' + i, kind:'other', title:l.label, price:l.price, qty:1}); });
+          if (p.feeLine) lines.push({key:'fee', kind:'other', title:p.feeLine.label, price:p.feeLine.price, qty:1});
+          const ctx = {customer:now.customer || {}, lines:lines, type:now.type, date:now.date, fitterDue:p.fitterDue2,
+            note:'Product changed on job ' + (now.ref || '') + ' in Floor Pilot: ' + p.from.title + ' to ' + p.to.title + '.' + (old ? ' Replaces draft ' + old.name + '.' : '') + (p.fitterDue2 > 0 ? ' Fitting of ' + L.money(p.fitterDue2) + ' is paid by the customer direct to the fitter and is not part of this sale.' : '')};
+          s.say('Saving the new draft in Shopify');
+          draft = await amendDraft(ctx);
+          if (F.source === 'stock'){
+            let over = false;
+            try { const d = await sq(Q_VARIANTS, {ids:[p.to.variantId]}), v = (d.nodes || [])[0]; over = !!v && L.levelFigures(v).total.available < 0; } catch (e) {}
+            if (over){
+              try { await sm(M_DRAFT_DELETE, {input:{id:draft.id}}); }
+              catch (e){ throw {user:'Someone took the last of ' + p.to.title + ' at the same moment, and draft ' + draft.name + ' could not be removed. Delete that draft in Shopify now. Nothing else was changed.'}; }
+              throw {user:'Someone took the last of ' + p.to.title + ' at the same moment. Nothing was changed. Check the stock and try again.'};
+            }
+          }
+        }
+        F.saved = {draft:draft, old:old, done:null};
+        dialog.querySelectorAll('input,select,textarea,button').forEach(el => { if (el !== saveBtn) el.disabled = true; });
+      }
+      if (!F.saved.done){
+        s.say('Saving the job');
+        try {
+          F.saved.done = await runCmd('order.amend', {jobId:job.id, key:F.key, choice:F.k, to:F.to, goods:F.goods, goodsTo:F.goodsTo, expect:{total2:p.total2, fee:p.fee.amount, packs:p.group.packs}, source:F.source,
+            draft:F.saved.draft ? {id:F.saved.draft.id, name:F.saved.draft.name} : null, oldDraft:F.saved.old ? F.saved.old.k : '', byName:name});
+        } catch (e){
+          if (e && !e.lost && ['order_amend', 'forbidden', 'invalid_argument', 'not_found'].indexOf(e.code) !== -1){
+            const d = F.saved.draft; F.saved = null;                      /* refused outright: take the new draft back out so nothing is held twice */
+            if (d){ try { await sm(M_DRAFT_DELETE, {input:{id:d.id}}); } catch (e2){ throw {user:(e.message || 'The change was refused.') + ' The new draft ' + d.name + ' could not be removed: delete it in Shopify now.', shut:true}; } }
+            throw {user:(e.message || 'The change was refused.') + ' Nothing was changed.', shut:true};
+          }
+          throw e;
+        }
+      }
+      const r = F.saved.done, a = r.amendment || {}, ref = now.ref || (now.customer || {}).name || 'a job', todo = []; let warn = '';
+      if (F.saved.old && !r.duplicate){
+        s.say('Releasing the old stock in Shopify');
+        try { await sm(M_DRAFT_DELETE, {input:{id:F.saved.old.id}}); const dp = {drafts:{}}; dp.drafts[F.saved.old.k] = {deleted:true}; await patchJob(job.id, dp, 'Deleted draft ' + F.saved.old.name + ' and released its stock: replaced by ' + F.saved.draft.name); }
+        catch (e){ warn = 'The product is changed, but the old draft ' + F.saved.old.name + ' could not be deleted, so its stock is still held. Press Delete the old draft on the job.'; }
+      }
+      if (!r.duplicate) for (const g of (a.gone || [])){
+        const what = L.fmtQty(g.qty, g.unit) + ' of ' + g.title;
+        if (g.deliveryId){
+          const d = S.deliveries.get(g.deliveryId);
+          if (d) for (const dl of L.dLines(d)){
+            if (dl.jobId !== job.id || dl.jobLine !== g.k || L.dGot(dl) > 0) continue;
+            const o = {lines:{}}; o.lines[dl.k] = {jobId:'', jobLine:'', jobRef:'', jobName:'', kind:'available', wasFor:{jobId:job.id, jobRef:now.ref || '', jobName:(now.customer || {}).name || '', at:nowISO(), why:'Product changed'}};
+            try { await patchDoc('deliveries/' + g.deliveryId, o); } catch (e){ warn = warn || 'The product is changed, but the supplier order still shows the old floor against this job. Tell the owner.'; }
+          }
+        }
+        if (g.hold === 'supplier' && (g.deliveryId || g.why === 'ordered')) todo.push('Product changed on ' + ref + ': ' + what + (g.supplier ? ' from ' + g.supplier : '') + ' is no longer needed for that job. Cancel it with the supplier, or keep it as shop stock.');
+        if (g.picked || g.bay) todo.push('Product changed on ' + ref + ': put ' + what + ' back into stock' + (g.bay ? ' from bay ' + g.bay : '') + '.');
+      }
+      for (const t of todo){ try { await S.cap.db.collection('tasks').add({text:t, due:L.todayISO(), done:false, at:nowISO(), by:S.me.id || ''}); } catch (e) {} }
+      closeModal();
+      toast(warn || ('Product changed. ' + (r.balance > 0.004 ? L.money(r.balance) + ' still to pay the shop.' : r.credit > 0.004 ? 'The customer is ' + L.money(r.credit) + ' in credit.' : 'Nothing more to pay the shop.')), !!warn);
+    } catch (e){
+      F.busy = false; saveBtn.disabled = false;
+      if (e && e.shut){ dialog.querySelectorAll('input,select,textarea,button').forEach(el => { el.disabled = false; }); load(); }
+      if (F.saved && !F.saved.done) s.say('Shopify has the new draft' + (F.saved.draft ? ' as ' + F.saved.draft.name : '') + ', but the job did not save here. Press the button again to finish.', true);
+      else s.say((e && e.user) || explain(e, true), true);
+    }
+  }
+  const dialog = dlg('Change a product', h('div', {class:'sec', id:'chgForm'},
+    h('p', {class:'small muted', text:'For a customer who has changed their mind after saying yes. One boxed floor is swapped for another: the price difference is worked out for you, and a handling fee is added if the old floor is already picked or ordered.'}),
+    h('div', {class:'card'}, h('h3', {}, '1. Which product is changing?'), whichBox),
+    h('div', {class:'card'}, h('h3', {}, '2. What do they want instead?'), toBox),
+    sums, field('Your name. Kept on the job, not shown to the customer', who), s.box), [btn('Cancel', closeModal), saveBtn]);
+  openModal(dialog);
+  if (F.k) load(); else draw();
 }
 
 /* ---------- supplier orders, receiving and put-away ---------- */

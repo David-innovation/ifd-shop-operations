@@ -5,7 +5,7 @@ const resp = (status, obj) => ({ok:status >= 200 && status < 300, status:status,
 function make(){
   const state = {tokens:0, calls:[], expireNext:false, down:false, avail:36, drafts:0, docs:{}, orders:0};
   /* drafts this system has made, and what shop staff then do with them in Shopify's own admin: make the order, take payment, send the goods */
-  const priceOf = id => id === 'gid://shopify/ProductVariant/701' ? 20.18 : id === 'gid://shopify/ProductVariant/9101' ? 59.9 : id === 'gid://shopify/ProductVariant/9102' ? 70 : 0;
+  const priceOf = id => id === 'gid://shopify/ProductVariant/703' ? 25 : id === 'gid://shopify/ProductVariant/701' ? 20.18 : id === 'gid://shopify/ProductVariant/9101' ? 59.9 : id === 'gid://shopify/ProductVariant/9102' ? 70 : 0;
   function totalOf(input){
     let t = 0;
     (input.lineItems || []).forEach(it => {
@@ -34,6 +34,11 @@ function make(){
   const variant = () => ({id:'gid://shopify/ProductVariant/701', title:'Default Title', sku:null, price:'20.18', inventoryQuantity:state.avail, inventoryPolicy:'DENY', rollNumber:null, rollWidth:null, rollLocation:null, rollStatus:null,
     inventoryItem:{id:'gid://shopify/InventoryItem/701', tracked:true, inventoryLevels:{nodes:[{location:{id:'gid://shopify/Location/1', name:'South Elgin Place'}, quantities:[{name:'available', quantity:state.avail}, {name:'on_hand', quantity:state.avail}, {name:'committed', quantity:0}, {name:'reserved', quantity:0}]}]}},
     product:{id:'gid://shopify/Product/70', title:'Royale Oak 12mm Herringbone Laminate', productType:'laminate flooring', status:'ACTIVE', coverage:{value:'1.836'}, ppm:null}});
+  /* a second, straight-plank laminate, for a customer who changes their mind: state.avail2 is what is free of it */
+  state.avail2 = 50;
+  const laminate2 = () => ({id:'gid://shopify/ProductVariant/703', title:'Default Title', sku:null, price:'25.00', inventoryQuantity:state.avail2, inventoryPolicy:'DENY', rollNumber:null, rollWidth:null, rollLocation:null, rollStatus:null,
+    inventoryItem:{id:'gid://shopify/InventoryItem/703', tracked:true, inventoryLevels:{nodes:[{location:{id:'gid://shopify/Location/1', name:'South Elgin Place'}, quantities:[{name:'available', quantity:state.avail2}, {name:'on_hand', quantity:state.avail2}, {name:'committed', quantity:0}, {name:'reserved', quantity:0}]}]}},
+    product:{id:'gid://shopify/Product/73', title:'Kensington Oak 8mm Laminate', productType:'laminate flooring', status:'ACTIVE', coverage:{value:'2'}, ppm:null}});
   /* an engineered wood floor as the shop's catalogue has them: sold by the pack, with the price per m² alongside */
   const wood = () => ({id:'gid://shopify/ProductVariant/702', title:'Default Title', sku:null, price:'82.54', inventoryQuantity:40, inventoryPolicy:'DENY', rollNumber:null, rollWidth:null, rollLocation:null, rollStatus:null,
     inventoryItem:{id:'gid://shopify/InventoryItem/702', tracked:true, inventoryLevels:{nodes:[{location:{id:'gid://shopify/Location/1', name:'South Elgin Place'}, quantities:[{name:'available', quantity:40}, {name:'on_hand', quantity:40}, {name:'committed', quantity:0}, {name:'reserved', quantity:0}]}]}},
@@ -62,15 +67,18 @@ function make(){
     if (op === 'OpsInbox') return Object.assign(base, {orders:{nodes:[order]}});
     if (op === 'OpsSearch' && /accessory_/.test(String(vars.q || ''))){ const q = String(vars.q); state.accSearches = (state.accSearches || []).concat([q]);
       return Object.assign(base, {products:{nodes:/accessory_underlay/.test(q) ? (/NOT tag:for_carpet/.test(q) ? underlays() : []) : /accessory_beading/.test(q) ? beading() : []}}); }
+    if (op === 'OpsSearch' && /kensington/i.test(String(vars.q || ''))) return Object.assign(base, {products:{nodes:[Object.assign({}, laminate2().product, {variants:{nodes:[laminate2()]}})]}});
+    if (op === 'OpsSearch' && /harbour/i.test(String(vars.q || ''))) return Object.assign(base, {products:{nodes:[Object.assign({}, wood().product, {variants:{nodes:[wood()]}})]}});
     if (op === 'OpsSearch') return Object.assign(base, {products:{nodes:/royale|oak|laminate/i.test(String(vars.q || '')) ? [Object.assign({}, variant().product, {variants:{nodes:[variant()]}})] : /twist|silver/i.test(String(vars.q || '')) ? [Object.assign(carpet(), {variants:{nodes:rolls()}})] : []}});
     if (op === 'OpsProduct') return Object.assign(base, {product:vars.id === 'gid://shopify/Product/80' ? Object.assign(carpet(), {variants:{nodes:rolls()}}) : null});
-    if (op === 'OpsVariants') return Object.assign(base, {nodes:(vars.ids || []).map(id => { const r = rolls().find(x => x.id === id); return id === 'gid://shopify/ProductVariant/701' ? variant() : id === 'gid://shopify/ProductVariant/702' ? wood() : r ? Object.assign(r, {product:carpet()}) : accVariant(id); })});
+    if (op === 'OpsVariants') return Object.assign(base, {nodes:(vars.ids || []).map(id => { const r = rolls().find(x => x.id === id); return id === 'gid://shopify/ProductVariant/701' ? variant() : id === 'gid://shopify/ProductVariant/703' ? laminate2() : id === 'gid://shopify/ProductVariant/702' ? wood() : r ? Object.assign(r, {product:carpet()}) : accVariant(id); })});
     if (op === 'OpsAdjust'){ const c = vars.input.changes[0]; if (c.changeFromQuantity !== state.avail) return {inventoryAdjustQuantities:{inventoryAdjustmentGroup:null, userErrors:[{field:['input'], message:'stale', code:'CHANGE_FROM_QUANTITY_STALE'}]}}; state.avail += c.delta; return {inventoryAdjustQuantities:{inventoryAdjustmentGroup:{id:'g1'}, userErrors:[]}}; }
     if (op === 'OpsDraftCreate'){
       state.drafts++; state.lastDraft = vars.input; const id = 'gid://shopify/DraftOrder/' + (9000 + state.drafts);
       state.docs[id] = {id:id, name:'#D' + state.drafts, status:'OPEN', total:totalOf(vars.input), input:vars.input, order:null}; reserve(vars.input, 1);
       return {draftOrderCreate:{draftOrder:{id:id, name:'#D' + state.drafts, status:'OPEN'}, userErrors:[]}};
     }
+    if (op === 'OpsDraftDelete' && state.failDelete){ state.failDelete = false; return {draftOrderDelete:{deletedId:null, userErrors:[{field:['id'], message:'Draft order could not be deleted'}]}}; }
     if (op === 'OpsDraftDelete'){ const d = state.docs[vars.input.id]; if (d && !d.deleted){ d.deleted = true; d.status = 'DELETED'; if (d.input) reserve(d.input, -1); } state.deletes = (state.deletes || 0) + 1; return {draftOrderDelete:{deletedId:vars.input.id, userErrors:[]}}; }
     if (op === 'OpsDraft'){ if (state.docs[vars.id] && state.docs[vars.id].deleted) return Object.assign(base, {draftOrder:null}); const d = state.docs[vars.id]; return Object.assign(base, {draftOrder:d ? {id:d.id, name:d.name, status:d.status, totalPriceSet:money(d.total), order:d.order ? seenOrder(d.order) : null} : null}); }
     if (op === 'OpsOrder'){ const d = Object.values(state.docs).find(x => x.order && x.order.id === vars.id); return Object.assign(base, {order:d ? seenOrder(d.order) : null}); }
