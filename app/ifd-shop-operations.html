@@ -1941,7 +1941,7 @@ window.IFDLogic = (function(){
       else if (cst === 'changed') w.push({tone:'bad', text:'Needs reconfirmation: ' + confirmChanges(job).join(', ') + ' changed since the customer was told'});
       stockLines(job).forEach(function(l){ if (l.state === 'ordered' && validISO(l.due) && l.due < today) w.push({tone:'warn', text:'Supplier delivery overdue: ' + l.title}); });
       if (validISO(job.date)) onOrder(job).forEach(function(l){ if (l.due >= job.date) w.push({tone:'bad', text:l.title + ' is not due in until ' + fmtDay(l.due) + (l.due === job.date ? ', the fitting day itself' : ', after the job date')}); });
-      var as = arrivalState(job, today), tries = triesOf(job).length;
+      var as = ctx && ctx.noSlots ? 'na' : arrivalState(job, today), tries = triesOf(job).length;   /* the shop's sign-in does not give time slots, so it is not warned about them */
       if (as === 'overdue') w.push({tone:'bad', text:'Arrival time not confirmed with the customer' + (tries ? ' (' + tries + (tries === 1 ? ' try' : ' tries') + ' logged)' : '')});
       else if (as === 'soon') w.push({tone:'warn', text:'Confirm the arrival time by ' + fmtDay(addDays(job.date, -1))});
       if (job.ret === 'needed') w.push({tone:'bad', text:'Return visit needed, no date agreed' + (job.retWhy ? ': ' + job.retWhy : '')});
@@ -2516,7 +2516,10 @@ function sendInvoiceDialog(job){
  messageDialog(job,{title:'Send invoice',kind:'invoice',rev:i.number,head:i.number,subject:'Your invoice '+i.number+' from Innovation Flooring Direct',email:()=>body,sms:()=>''});
 }
 /* what the day rules need: every job, the shop's limits, and where each postcode district is */
-function dayCtx(){ return {jobs:jobsArr(), limits:S.limits, geo:S.geo, areas:S.areas}; }
+function dayCtx(){ return {jobs:jobsArr(), limits:S.limits, geo:S.geo, areas:S.areas, noSlots:!slotGiver()}; }
+/* Only the fitter and the estimator give the customer a time slot. The owner can step in; the shop's sign-in cannot. */
+function slotGiver(){ return (S.me || {}).role !== 'shop'; }
+function slotOwnerText(who){ return (who || 'Whoever is doing the visit') + ' texts the customer their time slot before the visit. The shop does not give arrival times.'; }
 /* find out where these postcode districts are, once each, then redraw */
 function wantGeo(postcodes, then){
   const need = Array.from(new Set((postcodes || []).map(p => L.outwardOf(p)).filter(o => o && !S.geo[o] && !S.geoAsked[o])));
@@ -3660,7 +3663,7 @@ function drawSheet(){
     lines.length ? lines.map(l => lineBlock(job, l)) : h('p', {class:'muted', text:'No items on this job yet.'}));
 
   const typeSeg = h('div', {class:'seg sm'}, L.TYPES.map(t => h('button', {type:'button', class:job.type === t ? 'on' : '', disabled:!open, onclick:() => { if (job.type !== t) set({type:t}, 'Changed to ' + t); }}, t)));
-  const slotSeg = h('div', {class:'seg sm'}, [['', 'Any time'], ['AM', 'AM'], ['PM', 'PM']].map(x => h('button', {type:'button', class:(job.slot || '') === x[0] ? 'on' : '', disabled:!open, onclick:() => { if ((job.slot || '') !== x[0]) set({slot:x[0]}, 'Time slot set to ' + x[1]); }}, x[1])));
+  const slotSeg = h('div', {class:'seg sm'}, [['', 'Any time'], ['AM', 'AM'], ['PM', 'PM']].map(x => h('button', {type:'button', class:(job.slot || '') === x[0] ? 'on' : '', disabled:!open, onclick:() => { if ((job.slot || '') !== x[0]) set({slot:x[0]}, 'Time of day set to ' + x[1]); }}, x[1])));
   const pickDate = v => { if(job.type==='Fitting'&&job.diary&&v!==job.date){rescheduleDialog(job,v);drawSheet();return;} const om = offMsg(job.fitter, v) || (v ? hslMsg(job, job.fitter, v) : '') || (v ? supplyMsg(job, v) : ''); if (om){ toast(om, true); drawSheet(); return; } const p = {date:v}; if (!v) p.diary = false; if (v && job.ret === 'needed'){ p.ret = 'booked'; p.retWhy = ''; } set(p, v ? 'Date set to ' + L.fmtDay(v) : 'Date cleared'); };
   const dateIn = h('input', {class:'in sm', id:'jobDate', type:'date', value:L.validISO(job.date) ? job.date : '', disabled:!open, onchange:e => { e.target.blur(); pickDate(e.target.value); }});
   const areaOut = L.outwardOf(c.postcode);
@@ -3728,11 +3731,11 @@ function drawSheet(){
 
   const arr = L.arrivalState(job, L.todayISO()), tries = L.triesOf(job), visits = L.visitsOf(job);
   const arrivalCard = arr === 'na' ? null : h('div', {class:'card'},
-    h('h3', {}, 'Arrival time', arr === 'ok' ? chip('Customer told', 'ok') : chip(arr === 'overdue' ? 'Overdue' : 'Ring by ' + L.fmtDay(L.addDays(job.date, -1)), arr === 'overdue' ? 'bad' : 'warn')),
+    h('h3', {}, 'Arrival time', arr === 'ok' ? chip('Customer told', 'ok') : !slotGiver() ? chip('Not sent yet') : chip(arr === 'overdue' ? 'Overdue' : 'Ring by ' + L.fmtDay(L.addDays(job.date, -1)), arr === 'overdue' ? 'bad' : 'warn')),
     arr === 'ok' ? h('p', {text:job.arrival.slot + ' on ' + L.fmtDay(job.date) + '. Agreed with the customer ' + whenText(job.arrival.at) + '.'})
-      : h('p', {class:'muted', text:'Ring the customer and agree when you will arrive. It has to be done at least a day before, and only a recorded time counts.'}),
+      : h('p', {class:'muted', text:slotGiver() ? 'Ring the customer and agree when you will arrive. It has to be done at least a day before, and only a recorded time counts.' : slotOwnerText(job.fitter)}),
     tries.length ? h('div', {class:'log'}, tries.map(x => h('div', {text:whenText(x.at) + '  ' + nameOf(x.by) + ' could not reach them' + (x.note ? ': ' + x.note : '')}))) : null,
-    h('div', {class:'bar'}, btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job), 'sm' + (arr === 'ok' ? '' : ' pri')), arr === 'ok' ? null : btn('Could not reach them', () => noReachDialog(job), 'sm')));
+    slotGiver() ? h('div', {class:'bar'}, btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job), 'sm' + (arr === 'ok' ? '' : ' pri')), arr === 'ok' ? null : btn('Could not reach them', () => noReachDialog(job), 'sm')) : null);
   const visitsCard = visits.length ? h('div', {class:'card'}, h('h3', {}, 'Visits so far', job.status === 'open' ? chip(job.ret === 'needed' ? 'Return visit needed' : 'Return visit booked', job.ret === 'needed' ? 'bad' : 'info') : null),
     visits.map(x => h('div', {class:'ln'}, h('div', {class:'ln-top'}, h('b', {text:L.fmtDay(x.date) + (x.fitter ? ', ' + x.fitter : '')}), chip('Not finished', 'warn')),
       h('p', {text:'Left to do: ' + x.remains}),
@@ -3852,6 +3855,7 @@ function openPersonPage(who){ S.ui.fitterWho = who; go('fitter'); }
 function openFitterSheet(id, vk){ S.openDelivery = null; S.openJob = id; S.fitterSheet = {v:vk || ''}; $('#sheet').hidden = false; drawSheet(); }
 function entryArrival(x, t){
   const st = x.v ? L.preArrivalState(x.v, t) : L.arrivalState(x.job, t), rec = x.v ? x.v.arrival : x.job.arrival;
+  if (st !== 'ok' && !slotGiver()) return st === 'overdue' || st === 'soon' ? chip('Time slot not sent yet') : null;
   return st === 'ok' ? chip('Customer told: arriving ' + rec.slot, 'ok') : st === 'overdue' ? chip('Ring the customer: arrival time overdue', 'bad') : st === 'soon' ? chip('Ring by ' + L.fmtDay(L.addDays(x.date, -1)), 'warn') : null;
 }
 VIEWS.fitter = function(){
@@ -3921,11 +3925,11 @@ function drawFitterSheet(){
     h('dl', {class:'kv'}, h('dt', {text:'Phone'}), h('dd', {text:c.phone || 'None given'}), h('dt', {text:'Address'}), h('dd', {text:[c.address, c.postcode].filter(Boolean).join(', ') || 'None given'})),
     job.notes ? h('p', {}, h('b', {text:'From the shop: '}), job.notes) : null);
   const arrCard = arr === 'na' || !open ? null : h('div', {class:'card'},
-    h('h3', {}, 'Arrival time', arr === 'ok' ? chip('Customer told', 'ok') : chip(arr === 'overdue' ? 'Overdue' : 'Ring by ' + L.fmtDay(L.addDays(date, -1)), arr === 'overdue' ? 'bad' : 'warn')),
+    h('h3', {}, 'Arrival time', arr === 'ok' ? chip('Customer told', 'ok') : !slotGiver() ? chip('Not sent yet') : chip(arr === 'overdue' ? 'Overdue' : 'Ring by ' + L.fmtDay(L.addDays(date, -1)), arr === 'overdue' ? 'bad' : 'warn')),
     arr === 'ok' ? h('p', {text:agreed.slot + ' on ' + L.fmtDay(date) + '. Agreed with the customer ' + whenText(agreed.at) + '.'})
-      : h('p', {class:'muted', text:'Ring the customer and agree when you will arrive. It has to be done at least a day before, and only a recorded time counts.'}),
+      : h('p', {class:'muted', text:slotGiver() ? 'Ring the customer and agree when you will arrive. It has to be done at least a day before, and only a recorded time counts.' : slotOwnerText(v ? v.who : job.fitter)}),
     tries.length ? h('p', {class:'small muted', text:tries.length + (tries.length === 1 ? ' try' : ' tries') + ' logged, the last ' + whenText(tries[tries.length - 1].at) + '.'}) : null,
-    h('div', {class:'bar'}, btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job, v), 'sm' + (arr === 'ok' ? '' : ' pri')), arr === 'ok' ? null : btn('Could not reach them', () => noReachDialog(job, v), 'sm')));
+    slotGiver() ? h('div', {class:'bar'}, btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job, v), 'sm' + (arr === 'ok' ? '' : ' pri')), arr === 'ok' ? null : btn('Could not reach them', () => noReachDialog(job, v), 'sm')) : null);
   const lines = L.linesOf(job);
   const takeCard = !lines.length ? null : h('div', {class:'card'}, h('h3', {}, v ? 'What is on the order' : 'What goes on the job'),
     lines.map(l => { const stock = l.hold && l.hold !== 'none';
@@ -5142,7 +5146,7 @@ VIEWS.measures = function(){
         h('div', {class:'sub', text:[L.PRE_KINDS[v.kind], v.slot, v.who || 'nobody assigned', [c.address, c.postcode].filter(Boolean).join(', '), c.phone].filter(Boolean).join(' · ')}),
         h('div', {class:'meta'}, done ? chip('Findings in', 'ok') : late ? chip('Findings not in', 'bad') : arr === 'overdue' ? chip('Arrival time not confirmed', 'bad') : arr === 'soon' ? chip('Ring by ' + L.fmtDay(L.addDays(v.date, -1)), 'warn') : arr === 'ok' ? chip('Arriving ' + v.arrival.slot, 'ok') : chip('Booked', 'info'),
           done && v.sub ? chip('Subfloor: ' + (L.OUTCOMES[v.sub.outcome] || 'no outcome'), L.OUTCOME_TONE[v.sub.outcome] || 'bad') : null, done && j.review && j.review.on ? chip('With the shop to review', 'warn') : null)),
-      h('div', {class:'bar'}, done ? null : btn('Submit findings', () => findingsDialog(j, v), 'sm pri'), !done && arr !== 'na' && arr !== 'ok' ? btn('Record agreed time', () => arrivalDialog(j, v), 'sm') : null, btn('Open job', () => openSheet(j.id), 'sm')));
+      h('div', {class:'bar'}, done ? null : btn('Submit findings', () => findingsDialog(j, v), 'sm pri'), !done && arr !== 'na' && arr !== 'ok' && slotGiver() ? btn('Record agreed time', () => arrivalDialog(j, v), 'sm') : null, btn('Open job', () => openSheet(j.id), 'sm')));
   }
   function draw(){
     const cur = S.ui.measureWho || '', all = [];
@@ -5842,7 +5846,7 @@ function visitBlock(job, v){
       try { await patchJob(job.id, visitPatch(v, {status:'cancelled', cancelledAt:nowISO()}), L.PRE_KINDS[v.kind] + ' on ' + L.fmtDay(v.date) + ' cancelled'); } catch (e){ dbFail(e); }
     }, 'sm');
     if (open) add(el, h('div', {class:'bar'}, L.isStaged(v) ? btn('Mark done', () => stagedDoneDialog(job, v), 'sm pri') : btn('Submit findings', () => findingsDialog(job, v), 'sm pri'),
-      arr !== 'na' ? btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job, v), 'sm') : null, arr !== 'na' && arr !== 'ok' ? btn('Could not reach them', () => noReachDialog(job, v), 'sm') : null,
+      arr !== 'na' && slotGiver() ? btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job, v), 'sm') : null, arr !== 'na' && arr !== 'ok' && slotGiver() ? btn('Could not reach them', () => noReachDialog(job, v), 'sm') : null,
       btn('Change', () => visitDialog(job, v), 'sm'), cancel));
   } else if (L.isStaged(v)){ add(el, stagedDoneBlock(job, v)); } else {
     const names = Object.keys(v.verified || {}).map(k => ((job.rooms || {})[k] || {}).name || 'Room');
@@ -6167,6 +6171,7 @@ function fitterPicker(id, current){
 /* v is a preliminary visit on the job, or nothing for the installation itself */
 function visitPatch(v, value){ const p = {pre:{}}; p.pre[v.k] = value; return p; }
 function arrivalDialog(job,v){
+ if(!slotGiver()){toast('Time slots are given by the fitter or the estimator, not the shop.',true);return;}
  if((v&&!['measure','both'].includes(v.kind))||(!v&&job.type!=='Fitting'))return phoneArrivalDialog(job,v);
  const date=v?v.date:job.date,c=job.customer||{},prior=(v?v.arrival:job.arrival)||{},slots=['8-10am','10am-12pm','11am-1pm','1-3pm','2-4pm','3-5pm'],s=sayer(),key='slot_'+uid();let selected=prior.forDate===date?prior.slot:'';
  const preview=h('p',{class:'banner',role:'status'}),choices=h('div',{class:'grid2'}),from=h('input',{class:'in',type:'time','aria-label':'Custom arrival from'}),to=h('input',{class:'in',type:'time','aria-label':'Custom arrival until'});
@@ -6190,6 +6195,7 @@ function phoneArrivalDialog(job, v){
     }, 'pri')], true));
 }
 function noReachDialog(job, v){
+  if (!slotGiver()){ toast('Time slots are given by the fitter or the estimator, not the shop.', true); return; }
   if (!needDb()) return;
   const note = h('input', {class:'in', id:'tryNote', type:'text', placeholder:'No answer, left a voicemail'});
   openModal(dlg('Could not reach the customer', h('div', {class:'sec'},
@@ -6201,7 +6207,7 @@ function noReachDialog(job, v){
     }, 'pri')], true));
 }
 function arrivalPopup(list){
-  if (!list.length || !$('#modal').hidden) return;
+  if (!slotGiver() || !list.length || !$('#modal').hidden) return;
   const body = h('div', {class:'sec'}, h('p', {text:(list.length === 1 ? 'This customer has' : 'These customers have') + ' not been told when to expect you. Ring now and record the time agreed. This keeps coming back until it is done.'}));
   list.forEach(it => {
     const j = it.job, c = j.customer || {}, tries = triesFor(it);
@@ -6287,7 +6293,7 @@ function backDoneDialog(job, b){
     try {
       await patchJob(job.id, p, 'Sent-back job dealt with: ' + text + '. ' + (d ? (p.diary ? 'Rebooked for ' : 'Pencilled in for ') + where : 'No new date yet'));
       closeModal();
-      toast(p.diary ? 'Rebooked for ' + where + '. Ring the customer with the arrival time.' : d ? 'Pencilled in for ' + where + '. Not confirmed yet: ' + can.why.join(' ') : 'Dealt with. No new date yet, so it is not in the diary.', !!d && !p.diary);
+      toast(p.diary ? 'Rebooked for ' + where + (slotGiver() ? '. Ring the customer with the arrival time.' : '. The fitter texts the customer their time slot.') : d ? 'Pencilled in for ' + where + '. Not confirmed yet: ' + can.why.join(' ') : 'Dealt with. No new date yet, so it is not in the diary.', !!d && !p.diary);
     } catch (e){ go.disabled = false; dbFail(e); }
   }, 'pri');
   add(when, [field('Fitter', fitSel), strip.node, field('Time of day', slotSeg), free]);

@@ -144,9 +144,10 @@
     "tags": "sms text 12 noon day before 8 10 11 1 delay reminder reschedule",
     "steps": [
       "Fitters and estimators must send the customer a slot by 12 noon the day before their visit. Selecting a slot is not enough: press Send and check the result.",
+      "Shop staff do not give time slots. The job shows whether the customer has been told, and who sends it. If a customer asks when the fitter is coming and no slot has been sent, tell them the fitter will text them, and let the fitter know.",
       "The preset slots are 8–10, 10–12, 11–1, 1–3, 2–4 and 3–5. Use the prepared message rather than writing a fresh one.",
       "If delayed, use the delayed message with the new agreed slot. If moving a date, use Reschedule, check the diary and postcode suggestions, and record the reason. The shop is notified.",
-      "Overdue slot warnings appear for the worker and shop until the required notification is recorded. Investigate failed or uncertain sends rather than dismissing the warning.",
+      "Overdue slot warnings appear for the worker and for David until the slot is sent. Investigate failed or uncertain sends rather than dismissing the warning.",
       "Eligible fitting bookings receive an automatic reminder three days before fitting. Eligible estimator bookings receive theirs from 9am on the day before. These need a valid email address and current booking details.",
       "If a visit moves, update the actual booking rather than adding a note with a different date. Check the current confirmation and reminder status. Do not promise a morning arrival before a slot is agreed."
     ]
