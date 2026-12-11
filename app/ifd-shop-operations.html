@@ -997,14 +997,14 @@ window.IFDLogic = (function(){
   var BRIEF_ROOMS = ['Living room', 'Bedroom', 'Hall, stairs and landing', 'Hall', 'Kitchen', 'Bathroom', 'Dining room'];
   var BRIEF_ALSO = ['Underlay', 'Grippers', 'Beading', 'Skirting removal', 'Door bars', 'Uplift and take away the old flooring', 'Furniture to move', 'Doors to trim'];
   /* which of them go with which kind of floor: carpet is held by grippers, a hard floor is finished with beading or by taking the skirting off */
-  function briefExtrasFor(kind){ var common = ['Door bars', 'Uplift and take away the old flooring', 'Furniture to move', 'Doors to trim']; return kind === 'carpet' ? ['Underlay', 'Grippers'].concat(common) : kind === 'vinyl' ? ['Beading', 'Skirting removal'].concat(common) : kind === 'laminate' || kind === 'wood' ? ['Underlay', 'Beading', 'Skirting removal'].concat(common) : kind === 'other' ? BRIEF_ALSO.slice() : kind === 'sheet' ? common : ['Underlay'].concat(common); }
+  function briefExtrasFor(kind){ var common = ['Door bars', 'Uplift and take away the old flooring', 'Doors to trim']; return kind === 'carpet' ? ['Underlay', 'Grippers'].concat(common) : kind === 'vinyl' ? ['Beading', 'Skirting removal'].concat(common) : kind === 'laminate' || kind === 'wood' ? ['Underlay', 'Beading', 'Skirting removal'].concat(common) : kind === 'other' ? BRIEF_ALSO.filter(function(x){ return x !== 'Furniture to move'; }) : kind === 'sheet' ? common : ['Underlay'].concat(common); }
   /* an area's extras as the shop chose them: which underlay, which colour of door bar */
   function briefExtras(r){ return ((r && r.also) || []).map(function(x){ if (x === 'Underlay'){ var u = r.underlayProduct && r.underlayProduct.title ? r.underlayProduct.title : r.underlayGrade === '12' ? 'Superior 12mm' : r.underlayGrade === '10' ? 'Super Soft 10mm' : ''; return u ? 'Underlay: ' + u : x; } if (x === 'Door bars' && r.barColour && PREMIUM_BAR_COLOURS[r.barColour]) return 'Door bars: ' + PREMIUM_BAR_COLOURS[r.barColour]; return x; }); }
   function briefOf(job){
     var b = (job && job.brief) || {};
     return {rooms:(Array.isArray(b.rooms) ? b.rooms : []).filter(function(r){ return r && r.name; }),
       choices:(Array.isArray(b.choices) ? b.choices : []).filter(function(c){ return c && c.k && c.title; }),
-      also:(Array.isArray(b.also) ? b.also : []).filter(Boolean)};
+      also:(Array.isArray(b.also) ? b.also : []).filter(Boolean), newBuild:b.newBuild === true};
   }
   function briefHas(job){ var b = briefOf(job); return b.rooms.length + b.choices.length + b.also.length > 0; }
   function briefChoice(b, k){ for (var i = 0; i < b.choices.length; i++) if (b.choices[i].k === k) return b.choices[i]; return null; }
@@ -1832,7 +1832,7 @@ window.IFDLogic = (function(){
   function briefLine(job){
     var b = briefOf(job), out = [];
     /* booked area by area: each with its own floor and its own extras */
-    if (b.rooms.some(function(r){ return Array.isArray(r.also); })) return b.rooms.map(function(r){ var c = r.want ? briefChoice(b, r.want) : null, x = briefExtras(r).map(function(t){ var i = t.indexOf(': '); return i < 0 ? t.toLowerCase() : t.slice(0, i).toLowerCase() + t.slice(i); }).join(', '); return r.name + (c ? ': ' + c.title : '') + (x ? ' (' + x + ')' : ''); }).join('; ');
+    if (b.rooms.some(function(r){ return Array.isArray(r.also); })) return (b.newBuild ? 'New build. ' : '') + b.rooms.map(function(r){ var c = r.want ? briefChoice(b, r.want) : null, x = briefExtras(r).map(function(t){ var i = t.indexOf(': '); return i < 0 ? t.toLowerCase() : t.slice(0, i).toLowerCase() + t.slice(i); }).join(', '); return r.name + (c ? ': ' + c.title : '') + (x ? ' (' + x + ')' : ''); }).join('; ');
     if (b.rooms.length) out.push(b.rooms.map(function(r){ return r.name; }).join(', '));
     if (b.choices.length) out.push('chosen: ' + b.choices.map(function(c){ return c.title; }).join(', '));
     if (b.also.length) out.push('also to price: ' + b.also.join(', ').toLowerCase());
@@ -5016,8 +5016,10 @@ function floorPicker(id, label, onPick){
   const isFloor = (pr, vr) => pr.status === 'ACTIVE' && (S.ui.showTestJobs || !/\bZZ[ -]?TEST\b/i.test(pr.title || '')) && !/sample/i.test(pr.title + ' ' + (vr.title || '')) && !/accessor|underlay|beading|gripper|door.?bar|adhesive|glue|scotia/i.test(pr.title + ' ' + (pr.productType || ''));
   const kindOf = pr => { const x = ((pr.productType || '') + ' ' + (pr.title || '')).toLowerCase(); return /vinyl|lvt|spc/.test(x) ? ['Vinyl / LVT', 'vinyl'] : /laminate/.test(x) ? ['Laminate', 'laminate'] : /wood|engineered/.test(x) ? ['Wood', 'wood'] : /carpet/.test(x) ? ['Carpet', 'carpet'] : ['Floor', 'other']; };
   const rowOf = (title, tag, tone, fn) => h('button', {type:'button', class:'floor-row tone-' + tone, onclick:fn}, h('span', {class:'floor-name', text:title}), h('span', {class:'ftag', text:tag}));
-  const fromSearch = (pr, v) => ({title:variantTitle(pr, v), variantId:v.id, unit:L.unitFor(v, pr), w:Number(v.rollWidth && v.rollWidth.value) || 0,
-    widths:Array.from(new Set(((pr.variants && pr.variants.nodes) || []).map(z => Number(z.rollWidth && z.rollWidth.value) || 0).filter(Boolean))).sort((a, b) => a - b)});
+  /* a carpet is chosen by its colour only. The widths that colour comes in ride along on the choice; which roll it is cut from is worked out later from the sizes */
+  const colourChoice = (pr, vr) => { const c = catalogueChoice(pr, vr), group = vr.colourVariants || [];
+    if (group.length){ const ws = Array.from(new Set(group.map(z => catalogueRollWidth(pr, z)).filter(w => w > 0))).sort((a, b) => a - b); if (!(pr.supplierWidths && pr.supplierWidths.length)) c.widths = ws; if (ws.length > 1) c.w = 0; else if (ws.length === 1) c.w = ws[0]; }
+    return c; };
   async function run(){
     const text = input.value.trim(), n = ++seq; res.replaceChildren(); note.textContent = '';
     if (text.length < 2) return;
@@ -5038,8 +5040,10 @@ function floorPicker(id, label, onPick){
     res.replaceChildren(); let shown = 0, total = 0;
     if (products){ for (const pr of catalogueSearchRank(products, text)) for (const vr of catalogueColourOptions(pr)){
       const hay = (pr.title + ' ' + (vr.title || '') + ' ' + (vr.sku || '')).toLowerCase(); if (!words.every(w => hay.includes(w)) || !isFloor(pr, vr)) continue;
-      total++; if (shown < 8){ shown++; const k = kindOf(pr); res.append(rowOf(variantTitle(pr, vr), k[0], k[1], () => onPick(catalogueChoice(pr, vr)))); } } }
-    else if (live) live.forEach(pr => ((pr.variants && pr.variants.nodes) || []).forEach(v => { if (!isFloor(pr, v)) return; total++; if (shown < 8){ shown++; const k = kindOf(pr); res.append(rowOf(variantTitle(pr, v), k[0], k[1], () => onPick(fromSearch(pr, v)))); } }));
+      total++; if (shown < 8){ shown++; const k = kindOf(pr); res.append(rowOf(variantTitle(pr, vr), k[0], k[1], () => onPick(colourChoice(pr, vr)))); } } }
+    else if (live){ live.forEach(pr => catalogueColourOptions(pr).forEach(v => { if (!isFloor(pr, v)) return; total++; if (shown < 8){ shown++; const k = kindOf(pr); res.append(rowOf(variantTitle(pr, v), k[0], k[1], () => onPick(colourChoice(pr, v)))); } }));
+      /* that was the quick look-up. When the whole list has been read, show the matches from it: every colour, none missed */
+      floorCatalogue().then(() => { if (n === seq && input.value.trim() === text) run(); }).catch(() => {}); }
     const rs = ranges.filter(r => !r.hiddenPricingVariant && r.category !== 'feature-strip' && r.sellingPrice > 0 && words.every(w => (r.supplier + ' ' + r.name + ' ' + (r.colour || '') + ' ' + (r.code || '')).toLowerCase().includes(w)));
     rs.slice(0, 5).forEach(r => res.append(rowOf(r.supplier + ' ' + (r.displayName || r.name), 'Supplier range', 'range', () => { seq++; note.textContent = ''; res.replaceChildren(h('p', {class:'small', text:r.supplier + ' ' + (r.displayName || r.name) + ': which colour? Take it from the sample.'}), supplierRangePicker((p, v) => onPick(catalogueChoice(p, v)), false, false, r.id)); })));
     res.append(rowOf('Not on the list? Use “' + text + '” as typed', 'Typed', 'typed', () => onPick({title:text, typed:true})));
@@ -5063,6 +5067,26 @@ function briefBox(init, P){
   const loose = new Set(choices.filter(c => !areas.some(a => a.want === c.k)).map(c => c.k));   /* chosen before, not yet put against an area: kept */
   const list = h('div', {class:'bareas', id:P + 'Rooms'}), quick = h('div', {class:'qadd', id:P + 'Quick'}), addTitle = h('p', {class:'subh'});
   const choiceOf = a => choices.find(c => c.k === a.want) || null;
+  /* a new build needs the lot in every area: underlay, grippers (or beading on a hard floor) and door bars. The customer still picks the underlay and the bar colour. */
+  let newBuild = !!(init && init.newBuild === true);
+  const NEW_BUILD = ['Underlay', 'Grippers', 'Beading', 'Door bars'], same = xs => xs.length && xs.every(x => x && x === xs[0]) ? xs[0] : '';
+  let nbGrade = same(b0.rooms.filter(r => r.underlayGrade).map(r => r.underlayGrade)), nbBar = same(b0.rooms.filter(r => (r.also || []).includes('Door bars')).map(r => r.barColour || ''));
+  const applyNewBuild = a => { const c = choiceOf(a); if (!c) return; const ok = offeredFor(c);
+    NEW_BUILD.forEach(x => { if (ok.includes(x) && !(x === 'Beading' && a.also.has('Skirting removal'))) a.also.add(x); }); a.touched = true;
+    if (kindOf(c) === 'carpet' && a.also.has('Underlay')) a.underlayGrade = nbGrade || a.underlayGrade || '10';
+    if (a.also.has('Door bars') && nbBar) a.barColour = nbBar; };
+  const newBox = h('div', {class:'bnew', id:P + 'New'});
+  function drawNew(){
+    const carpets = areas.some(a => { const c = choiceOf(a); return c && kindOf(c) === 'carpet' && a.also.has('Underlay'); });
+    newBox.className = 'bnew' + (newBuild ? ' on' : '');
+    newBox.replaceChildren(h('label', {class:'tick bnew-tick'}, h('input', {type:'checkbox', id:P + 'NewBuild', checked:newBuild, onchange:e => { newBuild = e.target.checked; if (newBuild) areas.forEach(applyNewBuild); draw(); }}), h('b', {text:'New build'})),
+      h('p', {class:'small muted', text:newBuild ? 'Underlay, grippers and door bars are ticked on every area, and on any area you add. Choose the underlay and the bar colour with the customer.' : 'Tick this for a new build house: it puts underlay, grippers and door bars on every area for you.'}),
+      newBuild ? h('div', {class:'bpicks'},
+        field('Carpet underlay for the whole house', h('select', {class:'in', id:P + 'NewGrade', 'aria-label':'Carpet underlay for the whole house', onchange:e => { nbGrade = e.target.value; if (nbGrade) areas.forEach(a => { const c = choiceOf(a); if (c && kindOf(c) === 'carpet' && a.also.has('Underlay')) a.underlayGrade = nbGrade; }); draw(); }},
+          h('option', {value:'', text:carpets ? 'Choose with the customer' : 'Choose once a carpet is picked', selected:!nbGrade}), [['10', 'Super Soft 10mm'], ['12', 'Superior 12mm']].map(g => h('option', {value:g[0], text:g[1], selected:nbGrade === g[0]})))),
+        field('Door bar colour for the whole house', h('select', {class:'in', id:P + 'NewBar', 'aria-label':'Door bar colour for the whole house', onchange:e => { nbBar = e.target.value; if (nbBar) areas.forEach(a => { if (a.also.has('Door bars')) a.barColour = nbBar; }); draw(); }},
+          h('option', {value:'', text:'Choose with the customer', selected:!nbBar}), Object.keys(L.PREMIUM_BAR_COLOURS).map(k => h('option', {value:k, text:L.PREMIUM_BAR_COLOURS[k], selected:nbBar === k}))))) : null);
+  }
   const kindOf = c => { const x = ((c.type || '') + ' ' + (c.title || '')).toLowerCase(); return /sheet vinyl|cushion ?floor|vinyl roll/.test(x) || (/vinyl/.test(x) && !/lvt|spc|click|plank|tile|herringbone/.test(x) && (Number(c.w) > 0 || c.unit === 'm')) ? 'sheet' : /vinyl|lvt|spc/.test(x) ? 'vinyl' : /laminate/.test(x) ? 'laminate' : /wood|engineered|herringbone/.test(x) ? 'wood' : /carpet|cormar|twist|saxony|wool/.test(x) || Number(c.w) > 0 || c.unit === 'm' ? 'carpet' : 'other'; };
   /* the usual extras for the kind of floor are ticked for a start; staff take off what this area is not having */
   const HARD = ['laminate', 'wood', 'vinyl'];
@@ -5079,6 +5103,7 @@ function briefBox(init, P){
     a.want = have.k; a.finding = false; a.q = '';
     if (!a.touched) a.also = new Set(usual(have));
     fit(a, have);
+    if (newBuild) applyNewBuild(a);
     draw();
   }
   function addArea(base){
@@ -5104,7 +5129,7 @@ function briefBox(init, P){
       else {
         const pick = floorPicker(P + 'Find' + i, 'Floor for area ' + n, ch => setChoice(a, ch)); pick.input.value = a.q; pick.input.addEventListener('input', () => { a.q = pick.input.value; });
         floor = h('div', {class:'bfind'},
-          others.length ? h('div', {class:'bsame'}, others.slice(0, 3).map(o => h('button', {type:'button', class:'btn sm same', onclick:() => { a.want = o.want; a.also = new Set(o.also); a.underlayGrade = o.underlayGrade; a.underlayProduct = o.underlayProduct; a.barColour = o.barColour; a.touched = true; a.finding = false; a.q = ''; draw(); }}, h('b', {text:'Same as ' + (o.name.trim() || 'area ' + (areas.indexOf(o) + 1))}), h('small', {text:choiceOf(o).title})))) : null,
+          others.length ? h('div', {class:'bsame'}, others.slice(0, 3).map(o => h('button', {type:'button', class:'btn sm same', onclick:() => { a.want = o.want; a.also = new Set(o.also); a.underlayGrade = o.underlayGrade; a.underlayProduct = o.underlayProduct; a.barColour = o.barColour; a.touched = true; a.finding = false; a.q = ''; if (newBuild) applyNewBuild(a); draw(); }}, h('b', {text:'Same as ' + (o.name.trim() || 'area ' + (areas.indexOf(o) + 1))}), h('small', {text:choiceOf(o).title})))) : null,
           others.length ? h('p', {class:'small muted', text:'or a different floor:'}) : null, pick.node,
           c ? btn('Keep ' + c.title, () => { a.finding = false; a.q = ''; draw(); }, 'sm') : null);
       }
@@ -5121,12 +5146,12 @@ function briefBox(init, P){
         h('p', {class:'subh', text:'Floor'}), floor, h('p', {class:'subh', text:'Extras for this area'}), ticks, underPick || barPick ? h('div', {class:'bpicks'}, underPick, barPick) : null,
         !c ? h('p', {class:'small muted', text:'Choose the floor to see grippers or beading for it.'}) : !offered.includes('Underlay') && kind !== 'sheet' ? h('p', {class:'small muted bnote', text:'Underlay is already attached to this floor, so none is needed.'}) : null));
     });
-    fillUnders();
+    fillUnders(); drawNew();
     addTitle.textContent = areas.length ? 'Add another area' : 'Areas to measure';
   }
   draw();
   quick.append(...L.BRIEF_ROOMS.map(x => h('button', {type:'button', onclick:() => addArea(x)}, '+ ' + x)), h('button', {type:'button', onclick:() => addArea('')}, '+ Other'));
-  const node = h('div', {class:'sec bbox'}, list, addTitle, quick);
+  const node = h('div', {class:'sec bbox'}, newBox, list, addTitle, quick);
   /* read(true) is the final read: words still sitting in a search box are kept as typed rather than lost */
   return {node:node, read:final => {
     if (final) areas.forEach(a => { if ((!choiceOf(a) || a.finding) && a.q.trim().length >= 2){ a.touched = true; setChoice(a, {title:a.q.trim(), typed:true}); } });   /* kept as typed, with no extras nobody ticked */
@@ -5135,7 +5160,7 @@ function briefBox(init, P){
       if (a.also.has('Underlay') && HARD.includes(kind) && a.underlayProduct) r.underlayProduct = {id:a.underlayProduct.id, title:a.underlayProduct.title, cov:a.underlayProduct.cov, pack:a.underlayProduct.pack};
       if (a.also.has('Door bars') && a.barColour) r.barColour = a.barColour;
       return r; }).filter(r => r.name), used = new Set(rooms.map(r => r.want).filter(Boolean));
-    return {rooms:rooms,
+    return {rooms:rooms, newBuild:newBuild,
       choices:choices.filter(c => used.has(c.k) || loose.has(c.k)).map(c => { const o = {k:c.k, title:c.title}; if(c.clearanceRef){o.clearanceRef=c.clearanceRef;o.clearanceRrp=c.clearanceRrp;} if(c.internalId)o.internalId=c.internalId;if(c.internalKey)o.internalKey=c.internalKey;if(c.coverage)o.coverage=c.coverage;if(c.integratedUnderlay)o.integratedUnderlay=true; if (c.typed) o.typed = true; if (c.variantId) o.variantId = c.variantId; if (c.type) o.type = c.type; if (c.unit) o.unit = c.unit; if (c.w) o.w = c.w; if (c.widths && c.widths.length) o.widths = c.widths; return o; }),
       also:L.BRIEF_ALSO.filter(x => rooms.some(r => r.also.includes(x)))};
   }};
@@ -5149,6 +5174,7 @@ function floorUnderlayList(){
 function briefBlock(job){
   const b = L.briefOf(job);
   return h('div', {class:'sec'},
+    b.newBuild ? h('p', {class:'small'}, chip('New build', 'info'), ' Underlay, grippers and door bars throughout.') : null,
     b.rooms.length ? h('div', {}, b.rooms.map(r => { const c = r.want ? L.briefChoice(b, r.want) : null, extras = Array.isArray(r.also) ? (r.also.length ? 'Extras: ' + L.briefExtras(r).join(', ') : 'No extras for this area') : '';
       return h('div', {class:'ln'}, h('div', {class:'ln-top'}, h('b', {text:r.name}), h('span', {class:'small', text:c ? c.title : b.choices.length ? 'Flooring not said' : ''})), extras ? h('p', {class:'small muted', text:extras}) : null); }))
       : h('p', {class:'small muted', text:'No rooms were listed.'}),
@@ -5246,7 +5272,7 @@ function measureDialog(lead=null){
     if(travelCheck){job.travelCheck=travelCheck;if(travelCheck.roadMiles>20){job.travelReview={state:'pending',requestedVisits:pre,requestedAt:now,requestedBy:S.me.id};job.pre={};}}
     if(lead){job.leadId=lead.id;job.test=lead.test===true;}
     if (bf.rooms.length || bf.choices.length || bf.also.length) job.brief = Object.assign(bf, {at:now, by:S.me.id || ''});
-    try { await createJob(id, job, (job.travelReview?'Approval requested; proposed visit: ':L.PRE_KINDS[kind]+' booked for ') + L.fmtDay(date.value) + (slot ? ' ' + slot : '') + ' with ' + p + '. Nothing ordered yet' + (L.briefLine(job) ? '. ' + L.briefLine(job) : '')); closeModal(); toast(job.travelReview?'Sent to David for approval — no measure booked':(kind==='measure'?'Measure':L.PRE_KINDS[kind])+' booked for '+L.fmtDay(date.value)+' with '+p+'.'); }
+    try { await createJob(id, job, (job.travelReview?'Approval requested; proposed visit: ':L.PRE_KINDS[kind]+' booked for ') + L.fmtDay(date.value) + (slot ? ' ' + slot : '') + ' with ' + p + '. Nothing ordered yet' + (L.briefLine(job) ? '. ' + L.briefLine(job) : '')); closeModal(); if (job.travelReview) toast('Sent to David for approval — no measure booked'); else measureBookedBox({kind:kind, date:date.value, who:p, name:name.value.trim(), email:email.value.trim()}); }
     catch (e){ busy = false; go.disabled = false; dbFail(e); }
   }, 'pri');
   openModal(dlg('Book a measure', h('div', {class:'sec'},
@@ -5257,6 +5283,18 @@ function measureDialog(lead=null){
     h('div', {class:'card'}, h('h3', {}, 'Customer'), shopOK() ? [custFind, custRes, linked] : null,
       h('div', {class:'grid2'}, field('Name', name), field('Phone', phone)), h('div', {class:'grid2'}, field('Email', email), field('Address', addr)), field('Notes for whoever goes', notes)),
     s.box), [btn('Cancel', closeModal), go]));
+}
+/* a plain "that's booked" for whoever took the booking: what was booked and what the customer gets next. Nothing to fill in. */
+function measureBookedBox(x){
+  const what = x.kind === 'measure' ? 'Measure' : L.PRE_KINDS[x.kind], testing = (S.msgCfg || {}).testOnly !== false;
+  openModal(dlg(what + ' booked', h('div', {class:'sec booked', id:'mBooked'},
+    h('div', {class:'booked-top'}, h('span', {class:'booked-tick', 'aria-hidden':'true', text:'✓'}), h('div', {}, h('h3', {text:'Thank you, that’s booked.'}), h('p', {text:[x.name, L.fmtDay(x.date), 'with ' + x.who].filter(Boolean).join(' · ')}))),
+    h('p', {class:'subh', text:'What the customer gets'}),
+    h('ul', {class:'booked-next'},
+      h('li', {text:x.email ? 'A reminder email the day before the visit.' : 'No reminder email, because no email address was taken. Add one on the job if they have one.'}),
+      h('li', {text:x.who + ' texts them their time slot before the visit.'})),
+    testing ? h('p', {class:'small muted', text:'Messages are still in test mode, so nothing goes out to customers until that is switched off.'}) : null),
+    [btn('Done', closeModal, 'pri')], true));
 }
 /* ---------- the measures screen: what whoever measures has to do. No prices on it. ---------- */
 function lateVisits(){ const t = L.todayISO(); let n = 0; openJobs().forEach(j => L.preOf(j).forEach(v => { if (L.preLate(v, t)) n++; })); return n; }
@@ -5687,7 +5725,7 @@ function findingsDialog(job, v){
     x.ok = h('input', {type:'checkbox', id:'fr' + i + 'Ok'});
     x.nameIn = x.isNew ? h('input', {class:'in', id:'fr' + i + 'Name', type:'text', placeholder:'Name of the room', value:x.seed ? x.name : (x.typed || '')}) : null;
     const wantC = x.seed && x.want ? L.briefChoice(bf, x.want) : null, forLine = !x.isNew && x.old.line ? L.linesOf(job).find(l => l.k === x.old.line) : !x.isNew && fl.length === 1 ? fl[0] : null;
-    const dflt = wantC && wantC.w ? {floor:'carpet'} : wantC && wantC.unit === 'packs' ? {floor:'flooring'} : forLine && Number(forLine.w) > 0 ? {floor:'carpet'} : forLine && forLine.unit === 'packs' ? {floor:'flooring'} : null;
+    const dflt = wantC && (wantC.w || wantC.unit === 'm') ? {floor:'carpet'} : wantC && wantC.unit === 'packs' ? {floor:'flooring'} : forLine && Number(forLine.w) > 0 ? {floor:'carpet'} : forLine && forLine.unit === 'packs' ? {floor:'flooring'} : null;
     const wc = wantC || (x.isNew && !x.want && bf.choices.length === 1 ? bf.choices[0] : null);
     const dfltQ = L.noUnderlayFor(wc) ? Object.assign({}, dflt || {floor:'flooring'}, {noUnderlay:true}) : dflt;
     const ws = wc && Array.isArray(wc.widths) && wc.widths.length ? wc.widths : wc && wc.w ? [wc.w] : forLine && Number(forLine.w) > 0 ? [Number(forLine.w)] : null;
@@ -6334,7 +6372,8 @@ function noReachDialog(job, v){
     }, 'pri')], true));
 }
 function arrivalPopup(list){
-  if (!slotGiver() || !list.length || !$('#modal').hidden) return;
+  /* this nag belongs to whoever is on the road, on their own page. It never comes up on the shop's screens, the owner's included: the owner sees overdue slots listed on the start screen instead. */
+  if (['fitter', 'estimator'].indexOf((S.me || {}).role) === -1 || !list.length || !$('#modal').hidden) return;
   const body = h('div', {class:'sec'}, h('p', {text:(list.length === 1 ? 'This customer has' : 'These customers have') + ' not been told when to expect you. Ring now and record the time agreed. This keeps coming back until it is done.'}));
   list.forEach(it => {
     const j = it.job, c = j.customer || {}, tries = triesFor(it);

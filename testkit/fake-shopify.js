@@ -51,6 +51,11 @@ function make(){
     inventoryItem:{id:'gid://shopify/InventoryItem/' + n, tracked:true, inventoryLevels:{nodes:[{location:{id:'gid://shopify/Location/1', name:'South Elgin Place'}, quantities:[{name:'available', quantity:avail}, {name:'on_hand', quantity:avail}, {name:'committed', quantity:0}, {name:'reserved', quantity:0}]}]}}});
   const carpet = () => ({id:'gid://shopify/Product/80', title:'Silver twist carpet', productType:'Carpet roll', status:'ACTIVE', coverage:null, ppm:{value:JSON.stringify({amount:'10.0', currency_code:'GBP'})}, clearanceRrp:state.carpetRrp ? {value:String(state.carpetRrp)} : null});
   const rolls = () => [roll(801, 4, 300), roll(802, 5, 200)];
+  /* a carpet as the website lists it: every colour in every width, one variant each */
+  const widthCarpet = () => { const p = {id:'gid://shopify/Product/81', title:'Sirius Deep Frisé Carpet', productType:'Carpet', status:'ACTIVE', coverage:null, ppm:null, clearanceRrp:null, clearanceRef:null, tags:[]}; let n = 810;
+    const vs = []; ['Linen', 'Cream', 'Blanched White'].forEach(colour => [3, 4, 5].forEach(w => { n++; vs.push({id:'gid://shopify/ProductVariant/' + n, title:colour + ' / ' + w + 'm', sku:null, price:String(w * 2), compareAtPrice:null, inventoryQuantity:0, inventoryPolicy:'CONTINUE', rollNumber:null, rollWidth:null, rollLocation:null, rollStatus:null,
+      inventoryItem:{id:'gid://shopify/InventoryItem/' + n, tracked:false, inventoryLevels:{nodes:[]}}}); }));
+    return Object.assign(p, {variants:{nodes:vs}}); };
   /* accessories as the shop's catalogue has them: underlay sold by the roll and made for laminate and wood floors, and beading Shopify is not counting.
      There is no carpet underlay, gripper or door bar product. Stock of the tracked ones goes down when a draft reserves it and back up if that draft is deleted. */
   state.acc = {'gid://shopify/ProductVariant/9101':242, 'gid://shopify/ProductVariant/9102':250, 'gid://shopify/ProductVariant/9104':247};
@@ -80,11 +85,12 @@ function make(){
     if (op === 'OpsShop') return {shop:{name:'Innovation Flooring Direct', myshopifyDomain:DOMAIN}, locations:{nodes:[{id:'gid://shopify/Location/1', name:'South Elgin Place', isActive:true}]}};
     if (op === 'OpsInbox') return Object.assign(base, {orders:{nodes:[order]}});
     /* the walk-in floor picker: a few floors of each kind, and the underlays that share their search words */
-    if (op === 'OpsCatalogue') return Object.assign(base, {products:{pageInfo:{hasNextPage:false, endCursor:null}, nodes:[Object.assign({tags:[]}, variant().product, {variants:{nodes:[variant()]}}), Object.assign({tags:[]}, laminate2().product, {variants:{nodes:[laminate2()]}}), Object.assign({tags:[]}, wood().product, {variants:{nodes:[wood()]}}), Object.assign({tags:['attached_underlay','flooring_type_spc']}, spc().product, {variants:{nodes:[spc()]}}), Object.assign({tags:[]}, carpet(), {variants:{nodes:rolls()}})].concat(underlays().map(u => Object.assign({tags:[]}, u)))}});
+    if (op === 'OpsCatalogue') return Object.assign(base, {products:{pageInfo:{hasNextPage:false, endCursor:null}, nodes:[Object.assign({tags:[]}, variant().product, {variants:{nodes:[variant()]}}), Object.assign({tags:[]}, laminate2().product, {variants:{nodes:[laminate2()]}}), Object.assign({tags:[]}, wood().product, {variants:{nodes:[wood()]}}), Object.assign({tags:['attached_underlay','flooring_type_spc']}, spc().product, {variants:{nodes:[spc()]}}), Object.assign({tags:[]}, carpet(), {variants:{nodes:rolls()}})].concat(state.widthCarpet ? [widthCarpet()] : []).concat(underlays().map(u => Object.assign({tags:[]}, u)))}});
     if (op === 'OpsSearch' && /accessory_/.test(String(vars.q || ''))){ const q = String(vars.q); state.accSearches = (state.accSearches || []).concat([q]);
       return Object.assign(base, {products:{nodes:/accessory_underlay/.test(q) ? (/NOT tag:for_carpet/.test(q) ? underlays() : []) : /accessory_beading/.test(q) ? beading() : []}}); }
     if (op === 'OpsSearch' && /kensington/i.test(String(vars.q || ''))) return Object.assign(base, {products:{nodes:[Object.assign({}, laminate2().product, {variants:{nodes:[laminate2()]}})]}});
     if (op === 'OpsSearch' && /click 30|hazelnut|\bspc\b/i.test(String(vars.q || ''))) return Object.assign(base, {products:{nodes:[Object.assign({}, spc().product, {variants:{nodes:[spc()]}})]}});
+    if (op === 'OpsSearch' && /sirius/i.test(String(vars.q || ''))) return Object.assign(base, {products:{nodes:[widthCarpet()]}});
     if (op === 'OpsSearch' && /harbour/i.test(String(vars.q || ''))) return Object.assign(base, {products:{nodes:[Object.assign({}, wood().product, {variants:{nodes:[wood()]}})]}});
     if (op === 'OpsSearch') return Object.assign(base, {products:{nodes:/royale|oak|laminate/i.test(String(vars.q || '')) ? [Object.assign({}, variant().product, {variants:{nodes:[variant()]}})] : /twist|silver/i.test(String(vars.q || '')) ? [Object.assign(carpet(), {variants:{nodes:rolls()}})] : []}});
     if (op === 'OpsProduct') return Object.assign(base, {product:vars.id === 'gid://shopify/Product/80' ? Object.assign(carpet(), {variants:{nodes:rolls()}}) : null});
@@ -114,6 +120,7 @@ function make(){
       if (state.expireNext){ state.expireNext = false; return resp(401, {errors:'[API] Invalid API key or access token'}); }
       if (init.headers['x-shopify-access-token'] !== 'tok' + state.tokens) return resp(401, {errors:'bad token'});
       const body = JSON.parse(init.body), op = (/(?:query|mutation)\s+(\w+)/.exec(body.query) || [])[1]; state.calls.push(op);
+      if (op === 'OpsCatalogue' && state.catalogueDelay) await new Promise(r => setTimeout(r, state.catalogueDelay));   /* the whole list takes a while to read on the real store */
       return resp(200, {data:answer(op, body.variables || {})});
     }
     if (String(url).indexOf('https://api.postcodes.io/outcodes/') === 0){

@@ -81,3 +81,14 @@ test('SPC has its underlay on the back: no underlay reaches the room, whatever t
   assert.deepEqual([dining.spec.underlay,dining.spec.beading],[true,true]);assert.deepEqual(dining.underlayProduct,gold);
  }finally{r.close();}
 });
+test('booking extras: moving furniture is left to the measure, and a new build is carried to the job and the estimator',()=>{
+ const r=rig({newBuild:true,rooms:[{name:'Lounge',want:'carpet',also:['Underlay','Grippers','Door bars'],underlayGrade:'12',barColour:'C'}],choices,also:['Underlay','Grippers','Door bars']});
+ try{
+  const L=r.app.rules;
+  for(const k of ['carpet','laminate','wood','vinyl','sheet','other',''])assert.ok(!Array.from(L.briefExtrasFor(k)).includes('Furniture to move'),k+' is not offered furniture at the booking');
+  assert.ok(Array.from(L.BRIEF_ALSO).includes('Furniture to move'),'an older booking that had it still reads back');
+  assert.equal(L.briefOf(r.get()).newBuild,true);assert.equal(L.briefOf({brief:{rooms:[]}}).newBuild,false);
+  assert.equal(L.briefLine(r.get()),'New build. Lounge: Cormar Apollo Plus — Silver (underlay: Superior 12mm, grippers, door bars: Chrome)');
+  r.prepare();assert.equal(E.editable(r.get(),L).newBuild,true);
+ }finally{r.close();}
+});
