@@ -5272,7 +5272,7 @@ function measureDialog(lead=null){
     if(travelCheck){job.travelCheck=travelCheck;if(travelCheck.roadMiles>20){job.travelReview={state:'pending',requestedVisits:pre,requestedAt:now,requestedBy:S.me.id};job.pre={};}}
     if(lead){job.leadId=lead.id;job.test=lead.test===true;}
     if (bf.rooms.length || bf.choices.length || bf.also.length) job.brief = Object.assign(bf, {at:now, by:S.me.id || ''});
-    try { await createJob(id, job, (job.travelReview?'Approval requested; proposed visit: ':L.PRE_KINDS[kind]+' booked for ') + L.fmtDay(date.value) + (slot ? ' ' + slot : '') + ' with ' + p + '. Nothing ordered yet' + (L.briefLine(job) ? '. ' + L.briefLine(job) : '')); closeModal(); if (job.travelReview) toast('Sent to David for approval — no measure booked'); else measureBookedBox({kind:kind, date:date.value, who:p, name:name.value.trim(), email:email.value.trim()}); }
+    try { await createJob(id, job, (job.travelReview?'Approval requested; proposed visit: ':L.PRE_KINDS[kind]+' booked for ') + L.fmtDay(date.value) + (slot ? ' ' + slot : '') + ' with ' + p + '. Nothing ordered yet' + (L.briefLine(job) ? '. ' + L.briefLine(job) : '')); closeModal(); if (job.travelReview) toast('Sent to David for approval — no measure booked'); else measureBookedBox({kind:kind, date:date.value, who:p, name:name.value.trim(), email:email.value.trim(), phone:phone.value.trim()}); }
     catch (e){ busy = false; go.disabled = false; dbFail(e); }
   }, 'pri');
   openModal(dlg('Book a measure', h('div', {class:'sec'},
@@ -5292,6 +5292,7 @@ function measureBookedBox(x){
     h('p', {class:'subh', text:'What the customer gets'}),
     h('ul', {class:'booked-next'},
       x.email ? h('li', {}, 'An email straight away to say it is booked, sent to ', h('b', {text:x.email}), '.') : h('li', {text:'No emails, because no email address was taken. Add one on the job if they have one.'}),
+      x.email ? h('li', {text:/^(\+?44|0)7\d{9}$/.test(String(x.phone || '').replace(/[^\d+]/g, '')) ? 'A text to say the email has been sent and to check their junk folder.' : 'No text about the email, because the number taken is not a mobile.'}) : null,
       x.email ? h('li', {text:'A reminder email the day before the visit.'}) : null,
       h('li', {text:x.who + ' texts them their time slot before the visit.'})),
     testing ? h('p', {class:'small muted', text:'Messages are still in test mode, so nothing goes out to customers until that is switched off.'}) : null),

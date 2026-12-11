@@ -64,7 +64,7 @@ const SHOTS = process.argv[2] || '';
   assert.deepEqual(b.rooms.map(r => r.name + ':' + r.also.join('+')), ['Living room:Underlay+Grippers+Door bars', 'Bedroom:Underlay+Grippers+Door bars', 'Kitchen:Underlay+Beading+Door bars']);
   assert.deepEqual(b.rooms.map(r => [r.underlayGrade, r.barColour].join('/')), ['12/C', '12/C', '/C']);
   /* the box that says it is booked: the customer's email was taken, so they get the reminder */
-  assert.match(bookedText, /Thank you, that’s booked\./); assert.match(bookedText, /An email straight away to say it is booked, sent to colour@example\.com\./); assert.match(bookedText, /A reminder email the day before the visit\./); assert.match(bookedText, /Davy Snr texts them their time slot/);
+  assert.match(bookedText, /Thank you, that’s booked\./); assert.match(bookedText, /An email straight away to say it is booked, sent to colour@example\.com\./); assert.match(bookedText, /A text to say the email has been sent and to check their junk folder\./); assert.match(bookedText, /A reminder email the day before the visit\./); assert.match(bookedText, /Davy Snr texts them their time slot/);
 
   /* 5. the job says it is a new build, and an overdue time slot never pops up on the shop's screens, the owner's included */
   const found = app.store.list('jobs').find(x => (x.data.customer || {}).name === 'Colour Customer'), visit = Object.keys(found.data.pre)[0];
