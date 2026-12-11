@@ -95,4 +95,6 @@ body.crew{background:#08090b;color:#f7f7f8;font-family:Inter,'Segoe UI',system-u
 .crew .estimator-booking .booking-room strong{font-size:15px;color:#fff}
 .crew .estimator-booking .booking-room span{font-size:13px;color:#c8cad4;line-height:1.5}
 .crew .estimator-booking .booking-notes p{font-size:13px;line-height:1.6;color:#c8cad4;padding:0;margin:10px 0}
+.crew .estimator-booking .herringbone-say{border-color:#e0a800;background:#2a2412}.crew .estimator-booking .herringbone-say p{font-size:15px;color:#f1f1f4}.crew .estimator-booking .herringbone-say p:last-child{font-size:13px;color:#c8cad4}
+dialog.herringbone-pop{max-width:min(92vw,520px);border:2px solid #e0a800;border-radius:14px;background:#1d1e25;color:#fff;padding:20px}dialog.herringbone-pop::backdrop{background:rgba(0,0,0,.7)}dialog.herringbone-pop h3{margin:0 0 12px;font-size:19px}dialog.herringbone-pop p{font-size:16px;line-height:1.6;margin:0 0 12px;color:#fff}dialog.herringbone-pop p:nth-of-type(2){font-size:14px;color:#c8cad4}dialog.herringbone-pop button{min-height:48px;padding:0 22px;border:0;border-radius:10px;background:#d7193e;color:#fff;font-weight:700;font-size:16px}
 
