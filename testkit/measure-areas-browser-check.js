@@ -31,7 +31,15 @@ const SHOTS = process.argv[2] || '';
   await brief.locator('#mbFind0').fill('kens');                    /* no Enter: the matches come up as you type */
   await areas().nth(0).locator('.floor-row', {hasText:'Kensington Oak 8mm Laminate'}).first().waitFor(); await shot('measure-1-typing');
   await areas().nth(0).locator('.floor-row', {hasText:'Kensington Oak 8mm Laminate'}).first().click();
-  assert.match(await areas().nth(0).locator('.bfloor').innerText(), /Kensington Oak 8mm Laminate/); assert.equal(await ticked(0), 'Underlay', 'the usual extra for a laminate is ticked for a start');
+  assert.match(await areas().nth(0).locator('.bfloor').innerText(), /Kensington Oak 8mm Laminate/); assert.equal(await ticked(0), 'Underlay|Beading', 'a laminate starts with underlay and beading');
+  const offered = async i => (await areas().nth(i).locator('.tick').evaluateAll(ls => ls.map(l => l.textContent.trim()))).join('|');
+  assert.equal(await offered(0), 'Underlay|Beading|Skirting removal|Door bars|Uplift and take away the old flooring|Furniture to move|Doors to trim', 'a laminate is offered beading or skirting removal, not grippers');
+  /* which underlay: the hard-floor underlays from the website */
+  const under0 = areas().nth(0).getByLabel('Underlay for area 1'); await page.waitForFunction(() => document.querySelectorAll('#mbUnder0 option').length > 1);
+  const underName = (await under0.locator('option').nth(1).innerText()).trim(); await under0.selectOption({index:1});
+  /* skirting off instead of beading: one or the other */
+  await areas().nth(0).locator('.tick', {hasText:'Skirting removal'}).locator('input').check(); assert.equal(await ticked(0), 'Underlay|Skirting removal');
+  await areas().nth(0).locator('.tick', {hasText:'Beading'}).locator('input').check(); assert.equal(await ticked(0), 'Underlay|Beading'); assert.equal((await under0.locator('option:checked').innerText()).trim(), underName, 'the underlay picked stays picked');
 
   /* area 2: a different floor, from a supplier range, which asks only for its colour */
   await brief.locator('#mbQuick button', {hasText:/^\+ Bedroom$/}).click(); assert.equal(await areas().count(), 2);
@@ -39,7 +47,10 @@ const SHOTS = process.argv[2] || '';
   await brief.locator('#mbFind1').fill('apollo plus'); const range = areas().nth(1).locator('.floor-row.tone-range').first(); await range.waitFor(); const rangeName = (await range.locator('.floor-name').innerText()).trim();
   await range.click(); await areas().nth(1).getByLabel('Supplier colour').fill('Silver 880'); await areas().nth(1).getByRole('button', {name:'Use this product', exact:true}).click();
   assert.match(await areas().nth(1).locator('.bfloor').innerText(), new RegExp(rangeName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '.*Silver 880')); assert.equal(await ticked(1), 'Underlay|Grippers', 'a carpet starts with underlay and grippers');
+  assert.equal(await offered(1), 'Underlay|Grippers|Door bars|Uplift and take away the old flooring|Furniture to move|Doors to trim', 'a carpet keeps grippers and is not offered beading');
+  assert.deepEqual(await areas().nth(1).getByLabel('Underlay for area 2').locator('option').allInnerTexts(), ['Super Soft 10mm', 'Superior 12mm']);
   await areas().nth(1).locator('.tick', {hasText:'Underlay'}).locator('input').uncheck();   /* no underlay in the bedrooms */
+  assert.equal(await areas().nth(1).getByLabel('Underlay for area 2').count(), 0, 'no underlay, so nothing to choose');
 
   /* area 3: the same as the bedroom before it, extras and all */
   await brief.locator('#mbQuick button', {hasText:/^\+ Bedroom$/}).click();
@@ -50,6 +61,7 @@ const SHOTS = process.argv[2] || '';
   /* area 4: hall, stairs and landing in the bedroom carpet, with underlay and door bars */
   await brief.locator('#mbQuick button', {hasText:/^\+ Hall, stairs and landing$/}).click(); await areas().nth(3).locator('.bsame button', {hasText:'Same as Bedroom 2'}).click();
   await areas().nth(3).locator('.tick', {hasText:'Underlay'}).locator('input').check(); await areas().nth(3).locator('.tick', {hasText:'Door bars'}).locator('input').check();
+  await areas().nth(3).getByLabel('Underlay for area 4').selectOption('12'); await areas().nth(3).getByLabel('Door bar colour for area 4').selectOption({label:'Brushed Black'});
 
   /* area 5: not listed anywhere, so the words are kept; left in the box when Book is pressed, they are not lost */
   await brief.locator('#mbQuick button', {hasText:'Other'}).click(); await brief.locator('#mbRoom4').fill('Garden room'); await brief.locator('#mbFind4').fill('Grey twist by the door');
@@ -62,19 +74,27 @@ const SHOTS = process.argv[2] || '';
   /* book it */
   await m.locator('input[name=mWho][value=__other]').check(); await m.locator('#mWhoOther').fill('Davy Snr'); await m.locator('#mPost').fill('G81 5DD'); await m.locator('#mName').fill('Area Customer'); await m.locator('#mPhone').fill('07700 900777');
   await page.evaluate(d => { const i = document.querySelector('#mDate'); i.value = d; i.dispatchEvent(new Event('change', {bubbles:true})); }, day(4));
+  assert.equal(await m.getByText('Time of day').count(), 0, 'the shop is not asked for a time of day'); assert.equal(await m.getByRole('button', {name:'AM', exact:true}).count(), 0);
   await m.getByRole('button', {name:'Book the measure', exact:true}).click();
-  await page.waitForFunction(() => document.querySelector('#modal').hidden && !document.querySelector('#sheet').hidden, null, {timeout:15000}).catch(async e => { throw Error('booking did not finish: ' + (await m.innerText()).slice(-400)); });
-  const job = app.store.list('jobs').find(x => (x.data.customer || {}).name === 'Area Customer').data, b = job.brief, title = k => (b.choices.find(c => c.k === k) || {}).title || '';
+  await page.waitForFunction(() => document.querySelector('#modal').hidden, null, {timeout:15000}).catch(async e => { throw Error('booking did not finish: ' + (await m.innerText()).slice(-400)); });
+  assert.ok(await page.locator('#sheet').isHidden(), 'booking a measure does not open the job');
+  const toastText = await page.evaluate(() => Array.from(document.querySelectorAll('.toast, #toast, [role=status]')).map(e => e.textContent).join(' | '));
+  assert.match(toastText, /Measure booked for .* with Davy Snr\./); assert.doesNotMatch(await page.locator('body').innerText(), /Arrival time not confirmed|time slot/i);
+  const found = app.store.list('jobs').find(x => (x.data.customer || {}).name === 'Area Customer'), job = found.data, b = job.brief, title = k => (b.choices.find(c => c.k === k) || {}).title || '';
   assert.deepEqual(b.rooms.map(r => r.name), ['Living room & hall', 'Bedroom 1', 'Bedroom 2', 'Hall, stairs and landing', 'Garden room']);
   assert.match(title(b.rooms[0].want), /Kensington Oak 8mm Laminate/); assert.match(title(b.rooms[1].want), /Silver 880/); assert.equal(b.rooms[2].want, b.rooms[1].want); assert.equal(b.rooms[3].want, b.rooms[1].want);
   assert.equal(title(b.rooms[4].want), 'Grey twist by the door'); assert.equal(b.choices.length, 3, 'three floors, each kept once');
-  assert.deepEqual(b.rooms.map(r => r.also.join('+')), ['Underlay', 'Grippers', 'Grippers', 'Underlay+Grippers+Door bars', '']);
-  assert.deepEqual(b.also, ['Underlay', 'Grippers', 'Door bars']); assert.equal(Object.keys(job.lines).length, 0, 'nothing is ordered by booking a measure');
+  assert.deepEqual(b.rooms.map(r => r.also.join('+')), ['Underlay+Beading', 'Grippers', 'Grippers', 'Underlay+Grippers+Door bars', '']);
+  assert.deepEqual(b.also, ['Underlay', 'Grippers', 'Beading', 'Door bars']);
+  assert.equal(b.rooms[0].underlayProduct.title, underName); assert.ok(b.rooms[0].underlayProduct.id && b.rooms[0].underlayProduct.cov > 0); assert.equal(b.rooms[0].underlayGrade, undefined);
+  assert.deepEqual([b.rooms[3].underlayGrade, b.rooms[3].barColour, b.rooms[1].underlayGrade, b.rooms[1].barColour], ['12', 'BBK', undefined, undefined]);
+  assert.equal(job.pre[Object.keys(job.pre)[0]].slot, '', 'no time of day is stored by the shop'); assert.equal(Object.keys(job.lines).length, 0, 'nothing is ordered by booking a measure');
   assert.ok(b.choices.find(c => /Silver 880/.test(c.title)).internalId, 'the supplier range is kept as a supplier range'); assert.ok(b.choices.find(c => /Kensington/.test(c.title)).variantId); assert.equal(b.choices.find(c => /Grey twist/.test(c.title)).typed, true);
   /* the job reads it back area by area */
+  await page.evaluate(id => window.dispatchEvent(new CustomEvent('ifd-open-job', {detail:id})), found.id);
   await page.waitForFunction(() => /Living room & hall/.test(document.querySelector('#sheet').innerText), null, {timeout:10000});
   const sheet = await page.locator('#sheet').innerText();
-  assert.match(sheet, /Living room & hall[\s\S]*Kensington Oak 8mm Laminate[\s\S]*Extras: Underlay/); assert.match(sheet, /Bedroom 1[\s\S]*Silver 880[\s\S]*Extras: Grippers/); assert.match(sheet, /Garden room[\s\S]*Grey twist by the door[\s\S]*No extras for this area/);
+  assert.match(sheet, /Living room & hall[\s\S]*Kensington Oak 8mm Laminate[\s\S]*Extras: Underlay: [^\n]+, Beading/); assert.match(sheet, /Hall, stairs and landing[\s\S]*Extras: Underlay: Superior 12mm, Grippers, Door bars: Brushed Black/); assert.match(sheet, /Bedroom 1[\s\S]*Silver 880[\s\S]*Extras: Grippers/); assert.match(sheet, /Garden room[\s\S]*Grey twist by the door[\s\S]*No extras for this area/);
   assert.doesNotMatch(sheet, /Also to price:/);
   /* opened again to change, it comes back the way it was left */
   await page.locator('#sheet').getByRole('button', {name:/Change what the measure is for|Change|Edit/}).filter({hasText:/measure is for|Change$/}).first().click().catch(() => {});

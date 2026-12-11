@@ -32,3 +32,39 @@ test('a booking made the old way, with one list of extras for the whole job, sti
   assert.equal(r.app.rules.briefLine(r.get()),'Bedroom, Kitchen. chosen: Cormar Apollo Plus — Silver, Kensington Oak 8mm Laminate. also to price: underlay, grippers');
  }finally{r.close();}
 });
+test('a laminate area is offered beading or skirting removal, never grippers; a carpet keeps its grippers',()=>{
+ const r=rig({rooms:[],choices,also:[]});
+ try{
+  const L=r.app.rules,lam=Array.from(L.briefExtrasFor('laminate')),carpet=Array.from(L.briefExtrasFor('carpet')),sheet=Array.from(L.briefExtrasFor('sheet'));
+  assert.ok(lam.includes('Beading')&&lam.includes('Skirting removal')&&lam.includes('Underlay')&&!lam.includes('Grippers'));
+  assert.ok(carpet.includes('Grippers')&&carpet.includes('Underlay')&&!carpet.includes('Beading')&&!carpet.includes('Skirting removal'));
+  assert.ok(!sheet.includes('Grippers')&&!sheet.includes('Beading')&&!sheet.includes('Underlay')&&sheet.includes('Door bars'));
+  for(const k of ['wood','vinyl'])assert.ok(!Array.from(L.briefExtrasFor(k)).includes('Grippers')&&Array.from(L.briefExtrasFor(k)).includes('Beading'));
+ }finally{r.close();}
+});
+test('which underlay and which colour of door bar the shop chose reach the job, the estimator and the room that gets priced',()=>{
+ const gold={id:'gid://shopify/ProductVariant/901',title:'Gold 5mm underlay',cov:15,pack:39.99};
+ const r=rig({rooms:[{name:'Hall',want:'carpet',also:['Underlay','Grippers','Door bars'],underlayGrade:'12',barColour:'BBK'},{name:'Bedroom 2',want:'lam',also:['Underlay','Beading','Door bars'],underlayProduct:gold,barColour:'C'},{name:'Kitchen',want:'lam',also:['Skirting removal']},{name:'Study',want:'lam',also:['Underlay'],underlayGrade:'99',barColour:'NOPE',underlayProduct:{id:5,title:'x'}}],choices,also:['Underlay','Grippers','Beading','Skirting removal','Door bars']});
+ try{
+  const packet=r.prepare(),hall=r.room('Hall'),bed=r.room('Bedroom 2'),kitchen=r.room('Kitchen'),study=r.room('Study');
+  assert.deepEqual([hall.underlayGrade,hall.barColour,hall.spec.gripper],['12','BBK',true]);
+  assert.deepEqual([bed.spec.floor,bed.spec.underlay,bed.spec.beading,bed.spec.gripper,bed.barColour],['flooring',true,true,undefined,'C']);assert.deepEqual(bed.underlayProduct,gold);
+  assert.deepEqual([kitchen.spec.skirting,kitchen.spec.beading,kitchen.spec.underlay],[true,false,false],'skirting off means no beading; the estimator measures the length');
+  assert.deepEqual([study.underlayGrade,study.barColour,study.underlayProduct,study.spec.beading],[undefined,undefined,undefined,undefined],'values the system does not know are not carried, and beading is left for the measure to settle');
+  assert.equal(r.app.rules.briefLine(r.get()),'Hall: Cormar Apollo Plus — Silver (underlay: Superior 12mm, grippers, door bars: Brushed Black); Bedroom 2: Kensington Oak 8mm Laminate (underlay: Gold 5mm underlay, beading, door bars: Chrome); Kitchen: Kensington Oak 8mm Laminate (skirting removal); Study: Kensington Oak 8mm Laminate (underlay: x)');
+  /* the priced underlay follows the room's own choice */
+  const groups=Array.from(r.app.rules.roomUnderlays(r.get(),{})).map(g=>g.title).sort();assert.deepEqual(groups,['Choose flooring underlay','Gold 5mm underlay','Superior 12mm']);
+  /* the estimator's phone is told what was asked for, area by area */
+  const asked=Object.fromEntries(E.editable(r.get(),r.app.rules).rooms.map(x=>[x.name,Array.from(x.asked).join(', ')]));
+  assert.equal(asked['Hall'],'Underlay: Superior 12mm, Grippers, Door bars: Brushed Black');assert.equal(asked['Bedroom 2'],'Underlay: Gold 5mm underlay, Beading, Door bars: Chrome');assert.equal(asked['Kitchen'],'Skirting removal');assert.equal(packet.ok,true);
+ }finally{r.close();}
+});
+test('a measure booked for tomorrow does not put a red time-slot warning in front of the shop; whoever gives the slot still sees it',()=>{
+ const r=rig({rooms:[],choices,also:[]});
+ try{
+  const L=r.app.rules,today=L.todayISO(),job={status:'open',type:'Fitting',customer:{name:'A'},rooms:{},lines:{},pre:{v1:{n:1,kind:'measure',who:'Davy Snr',date:L.addDays(today,1),status:'booked',at:new Date().toISOString()}}};
+  const texts=ctx=>Array.from(L.warningsOf(job,today,{},ctx)).map(w=>w.text).join(' | ');
+  assert.doesNotMatch(texts({jobs:[job],noSlots:true}),/Arrival time not confirmed/);
+  assert.match(texts({jobs:[job],noSlots:false}),/Arrival time not confirmed for the measure/);
+ }finally{r.close();}
+});

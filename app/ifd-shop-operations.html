@@ -995,7 +995,11 @@ window.IFDLogic = (function(){
      Most measures are booked with the customer in the shop, having picked a floor. The rooms, what they picked and
      the extras to price go with the visit: whoever measures knows what to look at, and the shop can quote from it. */
   var BRIEF_ROOMS = ['Living room', 'Bedroom', 'Hall, stairs and landing', 'Hall', 'Kitchen', 'Bathroom', 'Dining room'];
-  var BRIEF_ALSO = ['Underlay', 'Grippers', 'Door bars', 'Uplift and take away the old flooring', 'Furniture to move', 'Doors to trim'];
+  var BRIEF_ALSO = ['Underlay', 'Grippers', 'Beading', 'Skirting removal', 'Door bars', 'Uplift and take away the old flooring', 'Furniture to move', 'Doors to trim'];
+  /* which of them go with which kind of floor: carpet is held by grippers, a hard floor is finished with beading or by taking the skirting off */
+  function briefExtrasFor(kind){ var common = ['Door bars', 'Uplift and take away the old flooring', 'Furniture to move', 'Doors to trim']; return kind === 'carpet' ? ['Underlay', 'Grippers'].concat(common) : kind === 'laminate' || kind === 'wood' || kind === 'vinyl' ? ['Underlay', 'Beading', 'Skirting removal'].concat(common) : kind === 'other' ? BRIEF_ALSO.slice() : kind === 'sheet' ? common : ['Underlay'].concat(common); }
+  /* an area's extras as the shop chose them: which underlay, which colour of door bar */
+  function briefExtras(r){ return ((r && r.also) || []).map(function(x){ if (x === 'Underlay'){ var u = r.underlayProduct && r.underlayProduct.title ? r.underlayProduct.title : r.underlayGrade === '12' ? 'Superior 12mm' : r.underlayGrade === '10' ? 'Super Soft 10mm' : ''; return u ? 'Underlay: ' + u : x; } if (x === 'Door bars' && r.barColour && PREMIUM_BAR_COLOURS[r.barColour]) return 'Door bars: ' + PREMIUM_BAR_COLOURS[r.barColour]; return x; }); }
   function briefOf(job){
     var b = (job && job.brief) || {};
     return {rooms:(Array.isArray(b.rooms) ? b.rooms : []).filter(function(r){ return r && r.name; }),
@@ -1826,7 +1830,7 @@ window.IFDLogic = (function(){
   function briefLine(job){
     var b = briefOf(job), out = [];
     /* booked area by area: each with its own floor and its own extras */
-    if (b.rooms.some(function(r){ return Array.isArray(r.also); })) return b.rooms.map(function(r){ var c = r.want ? briefChoice(b, r.want) : null, x = (r.also || []).join(', ').toLowerCase(); return r.name + (c ? ': ' + c.title : '') + (x ? ' (' + x + ')' : ''); }).join('; ');
+    if (b.rooms.some(function(r){ return Array.isArray(r.also); })) return b.rooms.map(function(r){ var c = r.want ? briefChoice(b, r.want) : null, x = briefExtras(r).map(function(t){ var i = t.indexOf(': '); return i < 0 ? t.toLowerCase() : t.slice(0, i).toLowerCase() + t.slice(i); }).join(', '); return r.name + (c ? ': ' + c.title : '') + (x ? ' (' + x + ')' : ''); }).join('; ');
     if (b.rooms.length) out.push(b.rooms.map(function(r){ return r.name; }).join(', '));
     if (b.choices.length) out.push('chosen: ' + b.choices.map(function(c){ return c.title; }).join(', '));
     if (b.also.length) out.push('also to price: ' + b.also.join(', ').toLowerCase());
@@ -1970,7 +1974,7 @@ window.IFDLogic = (function(){
       preOf(job).forEach(function(v){
         var ps = preArrivalState(v, today);
         if (preLate(v, today)) w.push({tone:'bad', text:PRE_KINDS[v.kind] + ' was due ' + fmtDay(v.date) + (isStaged(v) ? ', not marked done' : ', findings not in')});
-        else if (ps === 'overdue') w.push({tone:'bad', text:'Arrival time not confirmed for the ' + PRE_KINDS[v.kind].toLowerCase()});
+        else if (ps === 'overdue' && !(ctx && ctx.noSlots)) w.push({tone:'bad', text:'Arrival time not confirmed for the ' + PRE_KINDS[v.kind].toLowerCase()});
       });
       var stv = stagedNeeds(job).template ? stagedVisit(job, 'template') : null;
       if (stv && stv.status === 'done' && !stitched(job)) w.push({tone:validISO(job.date) && daysBetween(today, job.date) <= 1 ? 'bad' : 'warn', text:'Runner stitching to finish' + (validISO(job.date) ? ' before the final fit on ' + fmtDay(job.date) : '')});
@@ -2117,7 +2121,7 @@ window.IFDLogic = (function(){
     canConfirmDiary:canConfirmDiary, canComplete:canComplete, hasShopifyDocs:hasShopifyDocs, warningsOf:warningsOf, searchJobs:searchJobs,
     needsArrival:needsArrival, arrivalConfirmed:arrivalConfirmed, arrivalState:arrivalState, triesOf:triesOf, visitsOf:visitsOf, BACK_REASONS:BACK_REASONS, backsOf:backsOf, backOpen:backOpen, backReason:backReason,
     FEATURE_STRIPS:FEATURE_STRIPS, featureStripItems:featureStripItems, PREMIUM_BAR_TYPES:PREMIUM_BAR_TYPES, PREMIUM_BAR_COLOURS:PREMIUM_BAR_COLOURS, PREMIUM_BARS:PREMIUM_BARS, barItems:barItems, supplierMissing:supplierMissing, supplierRisk:supplierRisk, stockAlarm:stockAlarm, STOCK_ALARM_DAYS:STOCK_ALARM_DAYS, supplierLead:supplierLead, BAR_KINDS:BAR_KINDS, specOf:specOf, specBars:specBars, toPrice:toPrice, quoted:quoted, CHASE_DAYS:CHASE_DAYS, CHASE_OUT:CHASE_OUT, quoteSent:quoteSent, chasesOf:chasesOf, quoteWait:quoteWait, quoteStage:quoteStage, orderNeeded:orderNeeded, onOrder:onOrder, cutsOf:cutsOf, toCut:toCut, quotesOf:quotesOf, quoteOf:quoteOf, quoteLines:quoteLines, quoteTotal:quoteTotal, quoteMessage:quoteMessage, quoteText:quoteText, quoteSubject:quoteSubject, quoteRef:quoteRef, quoteParts:quoteParts, quoteFeeNotice:quoteFeeNotice, fittingPackage:fittingPackage, jobFees:jobFees, wordsOf:wordsOf, DEFAULT_TERMS:DEFAULT_TERMS, DEFAULT_PREP:DEFAULT_PREP, quoteRows:quoteRows, PRICE_DEFAULTS:PRICE_DEFAULTS, PRICE_FIELDS:PRICE_FIELDS, PRICE_PLAIN:PRICE_PLAIN, priceList:priceList, discountsOf:discountsOf, floorKind:floorKind, choiceOf:choiceOf, woodRooms:woodRooms, catalogue:catalogue, roomUnderlays:roomUnderlays, packPlan:packPlan, packSignature:packSignature, covClash:covClash, discounted:discounted, isFitting:isFitting, hasSize:hasSize, firstName:firstName, lastFindings:lastFindings, HSL_RE:HSL_RE, hslOf:hslOf, hslArea:hslArea, hslText:hslText, stairRun:stairRun, carpetPlan:carpetPlan, roomWidths:roomWidths, planFor:planFor, carpetGroups:carpetGroups, supplyPlan:supplyPlan, cutPlanSignature:cutPlanSignature, CUT_EXTRA:CUT_EXTRA, pricingOf:pricingOf, saleMissing:saleMissing,
-    BRIEF_ROOMS:BRIEF_ROOMS, BRIEF_ALSO:BRIEF_ALSO, briefOf:briefOf, briefHas:briefHas, briefChoice:briefChoice, briefName:briefName, briefLine:briefLine,
+    BRIEF_ROOMS:BRIEF_ROOMS, BRIEF_ALSO:BRIEF_ALSO, briefExtrasFor:briefExtrasFor, briefExtras:briefExtras, briefOf:briefOf, briefHas:briefHas, briefChoice:briefChoice, briefName:briefName, briefLine:briefLine,
     hasHSL:hasHSL, limitsOf:limitsOf, measureLimits:measureLimits, planMeasure:planMeasure, toArrange:toArrange, milesBetween:milesBetween, dayWork:dayWork, dayReach:dayReach, hslClash:hslClash, farClash:farClash, hslWhy:hslWhy,
     isFinalBay:isFinalBay, lineAllocated:lineAllocated, supplyOf:supplyOf, supplyState:supplyState, dLines:dLines, dRecs:dRecs, dGot:dGot, dOutstanding:dOutstanding,
     deliveryState:deliveryState, deliveryTrouble:deliveryTrouble, needsSupply:needsSupply, countPlan:countPlan,
@@ -2582,7 +2586,7 @@ function arrangeDialog(job, v){
   openModal(dlg('Arrange the measure', h('div', {class:'sec'},
     h('div', {class:'card tight'}, h('b', {text:c.name || 'No name'}), h('p', {class:'small muted', text:[[c.address, c.postcode].filter(Boolean).join(', '), c.phone].filter(Boolean).join(' · ')}),
       L.validISO(job.date) && L.linesOf(job).length ? h('p', {class:'small'}, h('b', {text:'The fitting is booked for ' + L.fmtDay(job.date) + '. '}), 'The sizes have to be checked before then.') : null),
-    h('p', {class:'muted', text:'Ring the customer, agree the day, then tap it here.'}), strip.node, field('Time of day', slotSeg), s.box),
+    h('p', {class:'muted', text:'Ring the customer, agree the day, then tap it here.'}), strip.node, slotGiver() ? field('Time of day', slotSeg) : null, s.box),
     [btn('Cancel', closeModal), go]));
 }
 /* why this job cannot go on this fitter's day, or '' */
@@ -3179,7 +3183,7 @@ VIEWS.diary = function(){
       h('b', {text:c.name || 'No name'}),
       h('span', {class:'sub', text:[L.PRE_KINDS[v.kind], v.slot, c.postcode].filter(Boolean).join(' · ')}),
       h('span', {class:'meta'}, chip('Preliminary visit', 'info'), v.who ? chip(v.who) : chip('Nobody assigned', 'warn'), v.status === 'booked' && isOff(v.who, v.date) ? chip('Day off', 'bad') : null,
-        v.status === 'done' ? chip('Findings in', 'ok') : L.preLate(v, t) ? chip('Findings not in', 'bad') : arr === 'overdue' ? chip('Time not confirmed', 'bad') : arr === 'ok' ? chip('Arrive ' + v.arrival.slot, 'ok') : null));
+        v.status === 'done' ? chip('Findings in', 'ok') : L.preLate(v, t) ? chip('Findings not in', 'bad') : arr === 'overdue' && slotGiver() ? chip('Time not confirmed', 'bad') : arr === 'ok' ? chip('Arrive ' + v.arrival.slot, 'ok') : null));
   }
   let nagged = false;
   function draw(){
@@ -5049,13 +5053,20 @@ function floorPicker(id, label, onPick){
    extras, so the hall can have underlay and the bedrooms not. The next area can be "the same as" one already done. */
 function briefBox(init, P){
   const b0 = L.briefOf({brief:init || {}}), choices = b0.choices.map(c => Object.assign({}, c)), perRoom = b0.rooms.some(r => Array.isArray(r.also));
-  const areas = b0.rooms.map(r => ({name:r.name, want:r.want && choices.some(c => c.k === r.want) ? r.want : choices.length === 1 ? choices[0].k : '', also:new Set(Array.isArray(r.also) ? r.also : perRoom ? [] : b0.also), finding:false, q:'', touched:true}));
+  const areas = b0.rooms.map(r => ({name:r.name, want:r.want && choices.some(c => c.k === r.want) ? r.want : choices.length === 1 ? choices[0].k : '', also:new Set(Array.isArray(r.also) ? r.also : perRoom ? [] : b0.also), underlayGrade:r.underlayGrade || '', underlayProduct:r.underlayProduct || null, barColour:r.barColour || '', finding:false, q:'', touched:true}));
+  /* the underlays for laminate, wood and click vinyl, from the website's own products; loaded once and filled in when they arrive */
+  let unders = [], underSelects = [];
+  const fillUnders = () => underSelects.forEach(x => { const keep = x.area.underlayProduct ? x.area.underlayProduct.id : ''; x.select.replaceChildren(h('option', {value:'', text:unders.length ? 'Choose the underlay' : 'Loading the underlays…', selected:!keep}), ...unders.map(u => h('option', {value:u.id, text:u.title, selected:u.id === keep}))); });
+  floorUnderlayList().then(x => { unders = x; fillUnders(); });
   const loose = new Set(choices.filter(c => !areas.some(a => a.want === c.k)).map(c => c.k));   /* chosen before, not yet put against an area: kept */
   const list = h('div', {class:'bareas', id:P + 'Rooms'}), quick = h('div', {class:'qadd', id:P + 'Quick'}), addTitle = h('p', {class:'subh'});
   const choiceOf = a => choices.find(c => c.k === a.want) || null;
-  const kindOf = c => { const x = ((c.type || '') + ' ' + (c.title || '')).toLowerCase(); return /vinyl|lvt|spc/.test(x) ? 'vinyl' : /laminate/.test(x) ? 'laminate' : /wood|engineered|herringbone/.test(x) ? 'wood' : /carpet|cormar|twist|saxony|wool/.test(x) || Number(c.w) > 0 || c.unit === 'm' ? 'carpet' : 'other'; };
+  const kindOf = c => { const x = ((c.type || '') + ' ' + (c.title || '')).toLowerCase(); return /sheet vinyl|cushion ?floor|vinyl roll/.test(x) || (/vinyl/.test(x) && !/lvt|spc|click|plank|tile|herringbone/.test(x) && (Number(c.w) > 0 || c.unit === 'm')) ? 'sheet' : /vinyl|lvt|spc/.test(x) ? 'vinyl' : /laminate/.test(x) ? 'laminate' : /wood|engineered|herringbone/.test(x) ? 'wood' : /carpet|cormar|twist|saxony|wool/.test(x) || Number(c.w) > 0 || c.unit === 'm' ? 'carpet' : 'other'; };
   /* the usual extras for the kind of floor are ticked for a start; staff take off what this area is not having */
-  const usual = c => { const k = kindOf(c); return c.integratedUnderlay ? (k === 'carpet' ? ['Grippers'] : []) : k === 'carpet' ? ['Underlay', 'Grippers'] : k === 'laminate' || k === 'wood' ? ['Underlay'] : []; };
+  const HARD = ['laminate', 'wood', 'vinyl'];
+  const usual = c => { const k = kindOf(c); return k === 'carpet' ? (c.integratedUnderlay ? ['Grippers'] : ['Underlay', 'Grippers']) : k === 'laminate' || k === 'wood' ? (c.integratedUnderlay ? ['Beading'] : ['Underlay', 'Beading']) : k === 'vinyl' ? ['Beading'] : []; };
+  /* a different kind of floor takes its own extras: grippers do not follow a carpet onto a laminate, nor beading the other way */
+  const fit = (a, c) => { const ok = L.briefExtrasFor(c ? kindOf(c) : ''); a.also.forEach(x => { if (!ok.includes(x)) a.also.delete(x); }); const k = c ? kindOf(c) : ''; if (k === 'carpet') a.underlayProduct = null; else a.underlayGrade = ''; if (a.also.has('Underlay') && k === 'carpet' && !a.underlayGrade) a.underlayGrade = '10'; };
   const focusFind = i => { try { list.querySelector('#' + P + 'Find' + i).focus(); } catch (e) {} };
   function setChoice(a, c){
     const title = String(c.title || '').trim(); if (!title) return;
@@ -5063,18 +5074,19 @@ function briefBox(init, P){
     if (!have){ have = Object.assign({}, c, {k:'c' + uid(), title:title}); choices.push(have); }
     a.want = have.k; a.finding = false; a.q = '';
     if (!a.touched) a.also = new Set(usual(have));
+    fit(a, have);
     draw();
   }
   function addArea(base){
     let name = '';
     if (base){ name = L.briefName(base, areas.map(r => r.name)); if (name !== base) areas.forEach(r => { if (r.name.trim().toLowerCase() === base.toLowerCase()) r.name = base + ' 1'; }); }
-    areas.push({name:name, want:'', also:new Set(), finding:false, q:'', touched:false});
+    areas.push({name:name, want:'', also:new Set(), underlayGrade:'', underlayProduct:null, barColour:'', finding:false, q:'', touched:false});
     draw();
     const cards = list.querySelectorAll('.barea'), last = cards[cards.length - 1];
     if (last) try { last.scrollIntoView({block:'nearest'}); (base ? last.querySelector('.bsame button') || last.querySelector('.floor-in') : last.querySelector('input')).focus(); } catch (e) {}
   }
   function draw(){
-    list.replaceChildren();
+    list.replaceChildren(); underSelects = [];
     if (!areas.length) list.append(h('p', {class:'small muted', text:'No areas yet. Tap the first one below. For two rooms having the same floor, tap Other and type them together, for example “Living room & hall”.'}));
     areas.forEach((a, i) => {
       const c = choiceOf(a), n = i + 1;
@@ -5088,14 +5100,24 @@ function briefBox(init, P){
       else {
         const pick = floorPicker(P + 'Find' + i, 'Floor for area ' + n, ch => setChoice(a, ch)); pick.input.value = a.q; pick.input.addEventListener('input', () => { a.q = pick.input.value; });
         floor = h('div', {class:'bfind'},
-          others.length ? h('div', {class:'bsame'}, others.slice(0, 3).map(o => h('button', {type:'button', class:'btn sm same', onclick:() => { a.want = o.want; a.also = new Set(o.also); a.touched = true; a.finding = false; a.q = ''; draw(); }}, h('b', {text:'Same as ' + (o.name.trim() || 'area ' + (areas.indexOf(o) + 1))}), h('small', {text:choiceOf(o).title})))) : null,
+          others.length ? h('div', {class:'bsame'}, others.slice(0, 3).map(o => h('button', {type:'button', class:'btn sm same', onclick:() => { a.want = o.want; a.also = new Set(o.also); a.underlayGrade = o.underlayGrade; a.underlayProduct = o.underlayProduct; a.barColour = o.barColour; a.touched = true; a.finding = false; a.q = ''; draw(); }}, h('b', {text:'Same as ' + (o.name.trim() || 'area ' + (areas.indexOf(o) + 1))}), h('small', {text:choiceOf(o).title})))) : null,
           others.length ? h('p', {class:'small muted', text:'or a different floor:'}) : null, pick.node,
           c ? btn('Keep ' + c.title, () => { a.finding = false; a.q = ''; draw(); }, 'sm') : null);
       }
-      const ticks = h('div', {class:'ticks bticks', id:P + 'Also' + i, role:'group', 'aria-label':'Extras for area ' + n}, L.BRIEF_ALSO.map((x, k) => h('label', {class:'tick'}, h('input', {type:'checkbox', id:P + 'Also' + i + '_' + k, checked:a.also.has(x), onchange:e => { a.touched = true; if (e.target.checked) a.also.add(x); else a.also.delete(x); }}), x)));
+      const kind = c ? kindOf(c) : '', offered = L.briefExtrasFor(kind);
+      const ticks = h('div', {class:'ticks bticks', id:P + 'Also' + i, role:'group', 'aria-label':'Extras for area ' + n}, offered.map(x => h('label', {class:'tick'}, h('input', {type:'checkbox', id:P + 'Also' + i + '_' + L.BRIEF_ALSO.indexOf(x), checked:a.also.has(x), onchange:e => { a.touched = true;
+        if (e.target.checked){ a.also.add(x); if (x === 'Beading') a.also.delete('Skirting removal'); if (x === 'Skirting removal') a.also.delete('Beading'); if (x === 'Underlay' && kind === 'carpet' && !a.underlayGrade) a.underlayGrade = '10'; } else a.also.delete(x);
+        draw(); try { list.querySelector('#' + P + 'Also' + i + '_' + L.BRIEF_ALSO.indexOf(x)).focus(); } catch (err) {} }}), x)));
+      /* which underlay, and which colour of door bar: asked only once the tick is on */
+      let underPick = null, barPick = null;
+      if (a.also.has('Underlay') && kind === 'carpet') underPick = field('Which underlay?', h('select', {class:'in', id:P + 'Under' + i, 'aria-label':'Underlay for area ' + n, onchange:e => { a.underlayGrade = e.target.value; }}, [['10', 'Super Soft 10mm'], ['12', 'Superior 12mm']].map(g => h('option', {value:g[0], text:g[1], selected:(a.underlayGrade || '10') === g[0]}))));
+      else if (a.also.has('Underlay') && HARD.includes(kind)){ const sel = h('select', {class:'in', id:P + 'Under' + i, 'aria-label':'Underlay for area ' + n, onchange:e => { a.underlayProduct = unders.find(u => u.id === e.target.value) || null; }}); underSelects.push({area:a, select:sel}); underPick = field('Which underlay?', sel); }
+      if (a.also.has('Door bars')) barPick = field('Door bar colour', h('select', {class:'in', id:P + 'Bar' + i, 'aria-label':'Door bar colour for area ' + n, onchange:e => { a.barColour = e.target.value; }}, h('option', {value:'', text:'Choose the colour', selected:!a.barColour}), Object.keys(L.PREMIUM_BAR_COLOURS).map(k => h('option', {value:k, text:L.PREMIUM_BAR_COLOURS[k], selected:a.barColour === k}))));
       list.append(h('section', {class:'barea'}, h('div', {class:'barea-top'}, h('span', {class:'num', text:String(n)}), nm, btn('Remove', () => { areas.splice(i, 1); draw(); }, 'sm', {'aria-label':'Remove area ' + n})),
-        h('p', {class:'subh', text:'Floor'}), floor, h('p', {class:'subh', text:'Extras for this area'}), ticks));
+        h('p', {class:'subh', text:'Floor'}), floor, h('p', {class:'subh', text:'Extras for this area'}), ticks, underPick || barPick ? h('div', {class:'bpicks'}, underPick, barPick) : null,
+        !c ? h('p', {class:'small muted', text:'Choose the floor to see grippers or beading for it.'}) : null));
     });
+    fillUnders();
     addTitle.textContent = areas.length ? 'Add another area' : 'Areas to measure';
   }
   draw();
@@ -5104,17 +5126,26 @@ function briefBox(init, P){
   /* read(true) is the final read: words still sitting in a search box are kept as typed rather than lost */
   return {node:node, read:final => {
     if (final) areas.forEach(a => { if ((!choiceOf(a) || a.finding) && a.q.trim().length >= 2){ a.touched = true; setChoice(a, {title:a.q.trim(), typed:true}); } });   /* kept as typed, with no extras nobody ticked */
-    const rooms = areas.map(a => ({name:a.name.trim(), want:choiceOf(a) ? a.want : '', also:L.BRIEF_ALSO.filter(x => a.also.has(x))})).filter(r => r.name), used = new Set(rooms.map(r => r.want).filter(Boolean));
+    const rooms = areas.map(a => { const c = choiceOf(a), kind = c ? kindOf(c) : '', r = {name:a.name.trim(), want:c ? a.want : '', also:L.BRIEF_ALSO.filter(x => a.also.has(x))};
+      if (a.also.has('Underlay') && kind === 'carpet') r.underlayGrade = a.underlayGrade || '10';
+      if (a.also.has('Underlay') && HARD.includes(kind) && a.underlayProduct) r.underlayProduct = {id:a.underlayProduct.id, title:a.underlayProduct.title, cov:a.underlayProduct.cov, pack:a.underlayProduct.pack};
+      if (a.also.has('Door bars') && a.barColour) r.barColour = a.barColour;
+      return r; }).filter(r => r.name), used = new Set(rooms.map(r => r.want).filter(Boolean));
     return {rooms:rooms,
       choices:choices.filter(c => used.has(c.k) || loose.has(c.k)).map(c => { const o = {k:c.k, title:c.title}; if(c.clearanceRef){o.clearanceRef=c.clearanceRef;o.clearanceRrp=c.clearanceRrp;} if(c.internalId)o.internalId=c.internalId;if(c.internalKey)o.internalKey=c.internalKey;if(c.coverage)o.coverage=c.coverage;if(c.integratedUnderlay)o.integratedUnderlay=true; if (c.typed) o.typed = true; if (c.variantId) o.variantId = c.variantId; if (c.type) o.type = c.type; if (c.unit) o.unit = c.unit; if (c.w) o.w = c.w; if (c.widths && c.widths.length) o.widths = c.widths; return o; }),
       also:L.BRIEF_ALSO.filter(x => rooms.some(r => r.also.includes(x)))};
   }};
 }
 /* the same thing read back. No prices on it, so it is safe on anyone's screen. */
+/* the underlays made for laminate, wood and click vinyl: the website's own products, read once */
+function floorUnderlayList(){
+  if (!S.ui.floorUnderlays) S.ui.floorUnderlays = (shopOK() ? sq(Q_SEARCH, {q:'tag:accessory_underlay AND NOT tag:for_carpet'}) : Promise.reject(new Error('Shopify is not connected'))).then(d => { const out = []; ((d.products && d.products.nodes) || []).forEach(pr => ((pr.variants && pr.variants.nodes) || []).forEach(z => { const cov = Number(pr.coverage && pr.coverage.value) || 0; if (cov && Number(z.price) > 0) out.push({id:z.id, title:variantTitle(pr, z), cov:cov, pack:Number(z.price)}); })); return out; }).catch(() => { S.ui.floorUnderlays = null; return []; });
+  return S.ui.floorUnderlays;
+}
 function briefBlock(job){
   const b = L.briefOf(job);
   return h('div', {class:'sec'},
-    b.rooms.length ? h('div', {}, b.rooms.map(r => { const c = r.want ? L.briefChoice(b, r.want) : null, extras = Array.isArray(r.also) ? (r.also.length ? 'Extras: ' + r.also.join(', ') : 'No extras for this area') : '';
+    b.rooms.length ? h('div', {}, b.rooms.map(r => { const c = r.want ? L.briefChoice(b, r.want) : null, extras = Array.isArray(r.also) ? (r.also.length ? 'Extras: ' + L.briefExtras(r).join(', ') : 'No extras for this area') : '';
       return h('div', {class:'ln'}, h('div', {class:'ln-top'}, h('b', {text:r.name}), h('span', {class:'small', text:c ? c.title : b.choices.length ? 'Flooring not said' : ''})), extras ? h('p', {class:'small muted', text:extras}) : null); }))
       : h('p', {class:'small muted', text:'No rooms were listed.'}),
     b.choices.length ? h('div', {class:'sec'}, h('p', {class:'subh', text:'Chosen in the shop'}), b.choices.map(c => h('div', {class:'meta'}, h('b', {text:c.title}), c.w ? chip(c.w + ' m wide roll') : null, c.typed ? chip('Typed in', 'warn') : null)))
@@ -5211,14 +5242,14 @@ function measureDialog(lead=null){
     if(travelCheck){job.travelCheck=travelCheck;if(travelCheck.roadMiles>20){job.travelReview={state:'pending',requestedVisits:pre,requestedAt:now,requestedBy:S.me.id};job.pre={};}}
     if(lead){job.leadId=lead.id;job.test=lead.test===true;}
     if (bf.rooms.length || bf.choices.length || bf.also.length) job.brief = Object.assign(bf, {at:now, by:S.me.id || ''});
-    try { await createJob(id, job, (job.travelReview?'Approval requested; proposed visit: ':L.PRE_KINDS[kind]+' booked for ') + L.fmtDay(date.value) + (slot ? ' ' + slot : '') + ' with ' + p + '. Nothing ordered yet' + (L.briefLine(job) ? '. ' + L.briefLine(job) : '')); closeModal(); toast(job.travelReview?'Sent to David for approval — no measure booked':'Measure booked for '+L.fmtDay(date.value)); openSheet(id); }
+    try { await createJob(id, job, (job.travelReview?'Approval requested; proposed visit: ':L.PRE_KINDS[kind]+' booked for ') + L.fmtDay(date.value) + (slot ? ' ' + slot : '') + ' with ' + p + '. Nothing ordered yet' + (L.briefLine(job) ? '. ' + L.briefLine(job) : '')); closeModal(); toast(job.travelReview?'Sent to David for approval — no measure booked':(kind==='measure'?'Measure':L.PRE_KINDS[kind])+' booked for '+L.fmtDay(date.value)+' with '+p+'.'); }
     catch (e){ busy = false; go.disabled = false; dbFail(e); }
   }, 'pri');
   openModal(dlg('Book a measure', h('div', {class:'sec'},
     h('div', {class:'card'}, h('h3', {}, 'The visit'), kinds),
     h('div', {class:'card', id:'mBrief'}, h('h3', {}, 'What is being measured'), h('p', {class:'small muted', text:'One card for each area. Pick its floor, then tick what that area is having.'}), brief.node),field('Customer’s postcode',post),travel.node,
     h('div', {class:'card'}, h('h3', {}, 'Whose diary'), h('p', {class:'small muted', text:'Pick who this is for first. The postcode check below then looks at their diary.'}), who.node),
-    h('div', {class:'card tight'}, h('h3', {}, 'Where and when'), area.node, dayPick.node, field('Time of day', slotSeg), clash),
+    h('div', {class:'card tight'}, h('h3', {}, 'Where and when'), area.node, dayPick.node, clash),
     h('div', {class:'card'}, h('h3', {}, 'Customer'), shopOK() ? [custFind, custRes, linked] : null,
       h('div', {class:'grid2'}, field('Name', name), field('Phone', phone)), h('div', {class:'grid2'}, field('Email', email), field('Address', addr)), field('Notes for whoever goes', notes)),
     s.box), [btn('Cancel', closeModal), go]));
@@ -5235,7 +5266,7 @@ VIEWS.measures = function(){
       h('div', {class:'grow'},
         h('div', {class:'who', text:(c.name || 'No name') + '  ' + (j.ref || '')}),
         h('div', {class:'sub', text:[L.PRE_KINDS[v.kind], v.slot, v.who || 'nobody assigned', [c.address, c.postcode].filter(Boolean).join(', '), c.phone].filter(Boolean).join(' · ')}),
-        h('div', {class:'meta'}, done ? chip('Findings in', 'ok') : late ? chip('Findings not in', 'bad') : arr === 'overdue' ? chip('Arrival time not confirmed', 'bad') : arr === 'soon' ? chip('Ring by ' + L.fmtDay(L.addDays(v.date, -1)), 'warn') : arr === 'ok' ? chip('Arriving ' + v.arrival.slot, 'ok') : chip('Booked', 'info'),
+        h('div', {class:'meta'}, done ? chip('Findings in', 'ok') : late ? chip('Findings not in', 'bad') : arr === 'overdue' && slotGiver() ? chip('Arrival time not confirmed', 'bad') : arr === 'soon' && slotGiver() ? chip('Ring by ' + L.fmtDay(L.addDays(v.date, -1)), 'warn') : arr === 'ok' ? chip('Arriving ' + v.arrival.slot, 'ok') : chip('Booked', 'info'),
           done && v.sub ? chip('Subfloor: ' + (L.OUTCOMES[v.sub.outcome] || 'no outcome'), L.OUTCOME_TONE[v.sub.outcome] || 'bad') : null, done && j.review && j.review.on ? chip('With the shop to review', 'warn') : null)),
       h('div', {class:'bar'}, done ? null : btn('Submit findings', () => findingsDialog(j, v), 'sm pri'), !done && arr !== 'na' && arr !== 'ok' && slotGiver() ? btn('Record agreed time', () => arrivalDialog(j, v), 'sm') : null, btn('Open job', () => openSheet(j.id), 'sm')));
   }
