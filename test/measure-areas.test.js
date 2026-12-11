@@ -40,6 +40,7 @@ test('a laminate area is offered beading or skirting removal, never grippers; a 
   assert.ok(carpet.includes('Grippers')&&carpet.includes('Underlay')&&!carpet.includes('Beading')&&!carpet.includes('Skirting removal'));
   assert.ok(!sheet.includes('Grippers')&&!sheet.includes('Beading')&&!sheet.includes('Underlay')&&sheet.includes('Door bars'));
   for(const k of ['wood','vinyl'])assert.ok(!Array.from(L.briefExtrasFor(k)).includes('Grippers')&&Array.from(L.briefExtrasFor(k)).includes('Beading'));
+  assert.ok(!Array.from(L.briefExtrasFor('vinyl')).includes('Underlay'),'vinyl is never offered underlay');
  }finally{r.close();}
 });
 test('which underlay and which colour of door bar the shop chose reach the job, the estimator and the room that gets priced',()=>{
@@ -66,5 +67,17 @@ test('a measure booked for tomorrow does not put a red time-slot warning in fron
   const texts=ctx=>Array.from(L.warningsOf(job,today,{},ctx)).map(w=>w.text).join(' | ');
   assert.doesNotMatch(texts({jobs:[job],noSlots:true}),/Arrival time not confirmed/);
   assert.match(texts({jobs:[job],noSlots:false}),/Arrival time not confirmed for the measure/);
+ }finally{r.close();}
+});
+test('SPC has its underlay on the back: no underlay reaches the room, whatever the booking carried',()=>{
+ const spc={k:'spc',title:'Hazelnut Oak Click 30 Herringbone Waterproof Vinyl',type:'Waterproof Click Vinyl',unit:'packs'},gold={id:'gid://shopify/ProductVariant/901',title:'Gold 5mm underlay',cov:15,pack:39.99};
+ const r=rig({rooms:[{name:'Kitchen',want:'spc',also:['Underlay','Beading'],underlayProduct:gold},{name:'Dining room',want:'lam',also:['Underlay','Beading'],underlayProduct:gold}],choices:choices.concat([spc]),also:['Underlay','Beading']});
+ try{
+  const L=r.app.rules;
+  assert.equal(L.noUnderlayFor(spc),true);assert.equal(L.noUnderlayFor({title:'Heritage Oak 6.5mm Unilin Straight Waterproof Click Vinyl',type:'LVT Flooring'}),true);assert.equal(L.noUnderlayFor({title:'Oak plank',type:'laminate flooring',integratedUnderlay:true}),true);
+  assert.equal(L.noUnderlayFor(choices[1]),false,'a laminate still takes underlay');assert.equal(L.noUnderlayFor(choices[0]),false,'so does a carpet');assert.equal(L.noUnderlayFor(null),false);
+  r.prepare();const kitchen=r.room('Kitchen'),dining=r.room('Dining room');
+  assert.deepEqual([kitchen.spec.floor,kitchen.spec.underlay,kitchen.spec.beading,kitchen.underlayProduct],['flooring',false,true,undefined]);
+  assert.deepEqual([dining.spec.underlay,dining.spec.beading],[true,true]);assert.deepEqual(dining.underlayProduct,gold);
  }finally{r.close();}
 });

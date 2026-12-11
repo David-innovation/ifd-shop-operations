@@ -13,7 +13,7 @@ const SHOTS = process.argv[2] || '';
   const L = app.rules, day = n => L.addDays(L.todayISO(), n);
   app.ensureUser('Davy Snr', '07700900004', 'estimator');
   const browser = await chromium.launch({headless:true, executablePath:process.env.CHROME || '/usr/bin/google-chrome', args:['--no-sandbox']});
-  const page = await browser.newPage({viewport:SHOTS ? {width:900, height:2800} : {width:1280, height:900}, deviceScaleFactor:SHOTS ? 1.5 : 1}), errors = []; page.on('pageerror', e => errors.push(e.message));
+  const page = await browser.newPage({viewport:SHOTS ? {width:900, height:3800} : {width:1280, height:900}, deviceScaleFactor:SHOTS ? 1.5 : 1}), errors = []; page.on('pageerror', e => errors.push(e.message));
   const shot = async name => { if (!SHOTS) return; fs.mkdirSync(SHOTS, {recursive:true});   /* the whole card, not just what fits in the pop-up */
     await page.evaluate(() => document.querySelectorAll('#modal, #modal *').forEach(e => { const o = getComputedStyle(e).overflowY; if (o === 'auto' || o === 'scroll'){ e.style.maxHeight = 'none'; e.style.overflow = 'visible'; } }));
     await page.locator('#mBrief').screenshot({path:path.join(SHOTS, name + '.png')}); };
@@ -66,6 +66,16 @@ const SHOTS = process.argv[2] || '';
   /* area 5: not listed anywhere, so the words are kept; left in the box when Book is pressed, they are not lost */
   await brief.locator('#mbQuick button', {hasText:'Other'}).click(); await brief.locator('#mbRoom4').fill('Garden room'); await brief.locator('#mbFind4').fill('Grey twist by the door');
   await areas().nth(4).locator('.floor-row.tone-typed').waitFor(); assert.match(await areas().nth(4).locator('.floor-row.tone-typed').innerText(), /Use “Grey twist by the door” as typed/);
+  /* area 6: SPC click vinyl has its underlay on the back, so no underlay tick and nothing to choose */
+  await brief.locator('#mbQuick button', {hasText:/^\+ Kitchen$/}).click(); assert.equal(await areas().count(), 6);
+  await brief.locator('#mbFind5').fill('click 30'); await areas().nth(5).locator('.floor-row', {hasText:'Hazelnut Oak Click 30'}).first().waitFor(); await areas().nth(5).locator('.floor-row', {hasText:'Hazelnut Oak Click 30'}).first().click();
+  assert.equal(await offered(5), 'Beading|Skirting removal|Door bars|Uplift and take away the old flooring|Furniture to move|Doors to trim', 'SPC is not offered underlay'); assert.equal(await ticked(5), 'Beading');
+  assert.equal(await areas().nth(5).getByLabel('Underlay for area 6').count(), 0); assert.match(await areas().nth(5).innerText(), /Underlay is already attached to this floor/);
+  /* a floor that was having underlay, changed to SPC, drops it */
+  await areas().nth(5).getByRole('button', {name:'Change the floor for area 6'}).click(); await brief.locator('#mbFind5').fill('kens'); await areas().nth(5).locator('.floor-row', {hasText:'Kensington Oak 8mm Laminate'}).first().click();
+  await areas().nth(5).locator('.tick', {hasText:'Underlay'}).locator('input').check(); assert.match(await ticked(5), /^Underlay\|/);
+  await areas().nth(5).getByRole('button', {name:'Change the floor for area 6'}).click(); await brief.locator('#mbFind5').fill('click 30'); await areas().nth(5).locator('.floor-row', {hasText:'Hazelnut Oak Click 30'}).first().click();
+  assert.doesNotMatch(await ticked(5), /Underlay/, 'the underlay tick does not follow onto SPC');
   /* changing a floor: the box comes back, and the old floor can be kept */
   await areas().nth(0).getByRole('button', {name:'Change the floor for area 1'}).click(); assert.equal(await areas().nth(0).getByRole('button', {name:'Keep Kensington Oak 8mm Laminate'}).count(), 1);
   await areas().nth(0).getByRole('button', {name:'Keep Kensington Oak 8mm Laminate'}).click(); await shot('measure-3-five-areas');
@@ -81,10 +91,11 @@ const SHOTS = process.argv[2] || '';
   const toastText = await page.evaluate(() => Array.from(document.querySelectorAll('.toast, #toast, [role=status]')).map(e => e.textContent).join(' | '));
   assert.match(toastText, /Measure booked for .* with Davy Snr\./); assert.doesNotMatch(await page.locator('body').innerText(), /Arrival time not confirmed|time slot/i);
   const found = app.store.list('jobs').find(x => (x.data.customer || {}).name === 'Area Customer'), job = found.data, b = job.brief, title = k => (b.choices.find(c => c.k === k) || {}).title || '';
-  assert.deepEqual(b.rooms.map(r => r.name), ['Living room & hall', 'Bedroom 1', 'Bedroom 2', 'Hall, stairs and landing', 'Garden room']);
+  assert.deepEqual(b.rooms.map(r => r.name), ['Living room & hall', 'Bedroom 1', 'Bedroom 2', 'Hall, stairs and landing', 'Garden room', 'Kitchen']);
   assert.match(title(b.rooms[0].want), /Kensington Oak 8mm Laminate/); assert.match(title(b.rooms[1].want), /Silver 880/); assert.equal(b.rooms[2].want, b.rooms[1].want); assert.equal(b.rooms[3].want, b.rooms[1].want);
-  assert.equal(title(b.rooms[4].want), 'Grey twist by the door'); assert.equal(b.choices.length, 3, 'three floors, each kept once');
-  assert.deepEqual(b.rooms.map(r => r.also.join('+')), ['Underlay+Beading', 'Grippers', 'Grippers', 'Underlay+Grippers+Door bars', '']);
+  assert.equal(title(b.rooms[4].want), 'Grey twist by the door'); assert.equal(b.choices.length, 4, 'four floors, each kept once');
+  assert.deepEqual(b.rooms.map(r => r.also.join('+')), ['Underlay+Beading', 'Grippers', 'Grippers', 'Underlay+Grippers+Door bars', '', 'Beading']);
+  assert.equal(b.rooms[5].underlayProduct, undefined); assert.equal(b.rooms[5].underlayGrade, undefined);
   assert.deepEqual(b.also, ['Underlay', 'Grippers', 'Beading', 'Door bars']);
   assert.equal(b.rooms[0].underlayProduct.title, underName); assert.ok(b.rooms[0].underlayProduct.id && b.rooms[0].underlayProduct.cov > 0); assert.equal(b.rooms[0].underlayGrade, undefined);
   assert.deepEqual([b.rooms[3].underlayGrade, b.rooms[3].barColour, b.rooms[1].underlayGrade, b.rooms[1].barColour], ['12', 'BBK', undefined, undefined]);
@@ -98,7 +109,7 @@ const SHOTS = process.argv[2] || '';
   assert.doesNotMatch(sheet, /Also to price:/);
   /* opened again to change, it comes back the way it was left */
   await page.locator('#sheet').getByRole('button', {name:/Change what the measure is for|Change|Edit/}).filter({hasText:/measure is for|Change$/}).first().click().catch(() => {});
-  if (await page.locator('#bdRooms').count()){ assert.equal(await page.locator('#bdRooms .barea').count(), 5); assert.equal(await page.locator('#bdRoom3').inputValue(), 'Hall, stairs and landing');
+  if (await page.locator('#bdRooms').count()){ assert.equal(await page.locator('#bdRooms .barea').count(), 6); assert.equal(await page.locator('#bdRoom3').inputValue(), 'Hall, stairs and landing');
     assert.equal((await page.locator('#bdRooms .barea').nth(3).locator('.tick').evaluateAll(ls => ls.filter(l => l.querySelector('input').checked).map(l => l.textContent.trim()))).join('|'), 'Underlay|Grippers|Door bars'); }
   assert.deepEqual(errors, [], 'no page errors');
   await browser.close(); app.close(); fs.rmSync(dir, {recursive:true, force:true}); console.log('MEASURE AREAS BROWSER CHECK: ALL PASS');
