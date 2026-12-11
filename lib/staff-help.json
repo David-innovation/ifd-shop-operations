@@ -216,5 +216,18 @@
       "For help, search this page using the task or error wording. If unresolved, give Libby the job reference, page, action attempted and exact message. Keep customer records in Floor Pilot; never add passwords or sign-in codes to help notes.",
       "This is a searchable handbook, not a live AI chat. It has no access to David’s private conversations and cannot change a job or send a customer message."
     ]
+  },
+  {
+    "title": "Herringbone: floor preparation and the inspection",
+    "tags": "herringbone preparation prep screed plywood inspection new build subfloor already prepared",
+    "steps": [
+      "Floor preparation is on every herringbone quote as standard. It is priced by itself from the measured area, as its own line, so the customer sees the full cost up front.",
+      "Two cases carry no preparation: a new build (tick New build when booking the measure, because the floors have just been screeded), and a floor that has already been prepared.",
+      "To take it off a quote, open the pricing screen and press Take it off: floor already prepared under the Floor preparation line. Put it back from the same screen. In a New quote, tick Floor preparation not needed.",
+      "Nobody is asked to assign an inspection at the measure. The estimator’s page shows him what to tell the customer about herringbone. He looks at the subfloor while he is there, and if he is not sure he records Further assessment.",
+      "Once the customer has accepted, give the fitting date as normal. The inspection does not hold it up. The fitter’s own page asks them to arrange the inspection with the customer for their next available day before the fitting.",
+      "If the inspection finds the floor does not need preparation, the job is flagged for the shop to take the preparation charge off the customer’s bill.",
+      "A job accepted before preparation became standard keeps the price it was accepted at, and still needs its inspection before the fitting can be dated."
+    ]
   }
 ]

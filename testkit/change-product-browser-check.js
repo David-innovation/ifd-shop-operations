@@ -20,7 +20,7 @@ const OUT = process.env.SHOTS || '';
   let signedIn = false;
   /* a measured laminate job, priced and accepted on the screens: 12 packs reserved on a Shopify draft with the underlay */
   async function accepted(id){
-    const job = {id, v:1, ref:'ZZ-' + id, source:'catalogue', status:'open', type:'Fitting', sizeCheck:'verified', customer:{name:'ZZ TEST ' + id, phone:'07700900555', address:'1 Test Street', postcode:'G81 1XP'},
+    const job = {id, v:1, noPrep:true /* the floor is already prepared, so the swap stays like for like: herringbone now carries preparation as standard */, ref:'ZZ-' + id, source:'catalogue', status:'open', type:'Fitting', sizeCheck:'verified', customer:{name:'ZZ TEST ' + id, phone:'07700900555', address:'1 Test Street', postcode:'G81 1XP'},
       brief:{choices:[{k:'c', title:'Royale Oak 12mm Herringbone Laminate', unit:'packs', variantId:V701}]}, rooms:{}, lines:{}, quotes:{}, pre:{}};
     [[4, 3], [4, 2]].forEach((v, i) => job.rooms['r' + i] = {n:i + 1, name:'Room ' + (i + 1), len:v[0], wid:v[1], area:v[0] * v[1], want:'c', status:'verified', source:'estimator', verBy:'Test', spec:{floor:'flooring', underlay:true, beading:true}});
     app.store.setDoc(docPath('jobs/' + id), job);

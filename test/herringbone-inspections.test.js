@@ -49,3 +49,22 @@ test('assigned fitter can arrange and record inspection before installation book
  api.save({...body(),action:'book',date:'2026-11-14',slot:'1-3pm',agreed:true},u);v=api.list(u)[0].visit;const result={...body(),action:'result',visitId:v.k,outcome:'suitable',note:'Preparation completed; exposed floor checked and suitable.'};assert.throws(()=>api.save(result,u),e=>e.status===400);api.save({...result,checked:true},u);assert.equal(L.herringboneInspection(get()).blocked,false);assert.equal(get().review.on,true,'Shop review remains until staff check extra work');assert.equal(Object.keys(get().pre).length,2,'Previous inspection retained');
  }finally{st.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
+test('preparation as standard: nothing is asked at the measure, the fitting can be dated once preparation is on the price, and it can be taken off',()=>{
+ const measure={status:'open',type:'Fitting',customer:{name:'Measure customer'},lines:{},rooms:{},pre:{m:{kind:'measure',status:'booked',who:'Davy Snr',date:'2026-12-15'}},brief:{rooms:[{name:'Hall',want:'c1',also:[]}],choices:[{k:'c1',title:'Oak Herringbone Laminate',unit:'packs'}],also:[]}};
+ /* at the measure: the estimator is not asked to assign anything, and nothing is outstanding because of the herringbone */
+ let s=L.herringboneInspection(measure);assert.equal(s.required,true);assert.equal(s.state,'not_priced');assert.equal(s.blocked,false);assert.match(s.reason,/goes on the quote as standard/);assert.doesNotMatch(s.reason,/assign/i);
+ assert.equal(L.checksOutstanding(measure).some(x=>/herringbone/i.test(x)),false);
+ /* measured and priced with preparation on the quote: not blocked, so the fitting date can be given; the inspection is the fitting team's */
+ const rooms={r1:{name:'Hall',want:'c1',len:4,wid:5,area:20,spec:{floor:'flooring',fitting:true}}},quote=lines=>({q1:{n:1,at:'2026-12-12T10:00:00Z',lines,total:lines.reduce((t,l)=>t+l.price,0)}});
+ const priced={...measure,rooms,quotes:quote([{key:'flooring',label:'Flooring',price:400},{key:'fitting',label:'Fitting',price:200},{key:'prep',label:'Floor preparation',price:280}])};
+ s=L.herringboneInspection(priced);assert.equal(s.state,'prep_included');assert.equal(s.blocked,false);assert.match(s.reason,/Assign the fitter/);
+ s=L.herringboneInspection({...priced,fitter:'Fitter A',accepted:{at:'2026-12-13',q:'q1'}});assert.equal(s.blocked,false);assert.match(s.reason,/Fitter A checks the subfloor on the next available day before the fitting/);
+ assert.equal(L.checksOutstanding({...priced,sizeCheck:'verified',fitter:'Fitter A'}).some(x=>/herringbone/i.test(x)),false);
+ /* an inspection booked or done does not block either, while preparation is on the price as standard */
+ const booked={...priced,fitter:'Fitter A',pre:{...measure.pre,i:{kind:'subfloor',herringbone:true,status:'booked',who:'Fitter A',date:'2026-12-16'}}};assert.equal(L.herringboneInspection(booked).state,'booked');assert.equal(L.herringboneInspection(booked).blocked,false);
+ /* a quote from before, with no preparation on it, still needs the inspection first, as it always did */
+ const old={...measure,rooms,fitter:'Fitter A',quotes:quote([{key:'flooring',label:'Flooring',price:400},{key:'fitting',label:'Fitting',price:200}])};assert.equal(L.herringboneInspection(old).blocked,true);assert.match(L.herringboneInspection(old).reason,/must call the customer and book a subfloor inspection/);
+ /* taken off: already prepared, or a new build */
+ for(const off of [{...priced,noPrep:true},{...priced,newBuild:true},{...priced,brief:{...priced.brief,newBuild:true}}]){s=L.herringboneInspection(off);assert.equal(s.required,false);assert.equal(s.blocked,false);assert.equal(s.herringbone,true);assert.equal(L.prepWaived(off),true);}
+ assert.match(L.herringboneInspection({...priced,noPrep:true}).reason,/already been prepared/);assert.match(L.herringboneInspection({...priced,newBuild:true}).reason,/New build/);
+});
