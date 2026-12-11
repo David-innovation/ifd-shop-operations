@@ -7225,7 +7225,7 @@ VIEWS.deliveries = function(){
     body.replaceChildren(
       h('section', {class:'sec'}, h('h2', {}, 'Waiting to be ordered', h('span', {text:String(needs.length)})), listOf(needs.map(needRow), 'Nothing waiting', 'Job items that need ordering show here until they are on a supplier order.')),
       h('section', {class:'sec'}, h('h2', {}, 'Expected', h('span', {text:String(live.length)})), listOf(live.map(row), 'No deliveries expected', 'Record each supplier order here, then check it off line by line when it arrives.')),
-      past.length ? h('section', {class:'sec'}, h('h2', {}, 'Received and closed'), listOf(past.map(row), '', '')) : null);
+      ...(past.length ? [h('section', {class:'sec'}, h('h2', {}, 'Received and closed'), listOf(past.map(row), '', ''))] : []));
   }
   return {nodes:[h('div', {class:'head'}, h('div', {}, h('h1', {text:'Deliveries'}), h('p', {text:'What is on order, what has arrived and where it was put.'})), h('div',{class:'bar'},h('a',{class:'btn pri',href:'/goods-in',text:'Receive a delivery'}),S.me.role==='owner'?h('a',{class:'btn',href:'/goods-in-office',text:'Owner stock costs & value'}):null,btn('Supplier contacts',()=>supplierContactsDialog(),'sm'),btn('New supplier order', () => orderDialog(), 'sm'))),search,h('div',{class:'bar'},S.me.role==='owner'?btn('Enable supplier-reply monitoring',()=>mailCheck('enable'),'sm'):null,btn('Check supplier replies now',()=>mailCheck('check'),'sm')),mailStatus,body], refresh:draw};
 };
