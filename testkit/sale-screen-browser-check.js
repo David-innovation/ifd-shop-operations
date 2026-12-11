@@ -62,7 +62,7 @@ const SHOTS = process.argv[2] || process.env.SHOTS || '';
   await page.waitForSelector('#saleBooked', {timeout:15000}).catch(async () => { throw Error(await m.innerText()); });
   let box = await page.locator('#saleBooked').innerText();
   assert.match(box, /Thank you, that’s booked in\./); assert.match(box, /ZZ TEST lam/); assert.match(box, /Fitting with Tess on /);
-  assert.match(box, /An email straight away to say their order is booked in, sent to zz-lam@example\.test/); assert.match(box, /A text to say the email has been sent and to check their junk folder/);
+  assert.match(box, /An email straight away to say their order is booked in, sent to zz-lam@example\.test/); assert.match(box, /If this is the first email we have sent them, a text to check their inbox and junk folder/);
   assert.match(box, /Reserved from our stock and on the preparation lists/); assert.match(box, /test mode/);
   await shot('sale-booked-in');
   await m.getByRole('button', {name:'Done', exact:true}).click(); await page.waitForFunction(() => document.querySelector('#modal').hidden);

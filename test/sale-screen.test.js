@@ -89,3 +89,16 @@ test('an email that fails is flagged for the shop and no text follows it',async(
   assert.equal(f.sent.length,0);assert.equal(f.texts.length,0);assert.match(f.job('a').saleBookedIssue,/order booked-in email (failed|may not have gone)/);
  }finally{f.cleanup();}
 });
+test('the junk-folder text goes with the first email only: not again on the same job, and not on another job for the same mobile',async()=>{
+ const f=setup();try{
+  /* the measure was booked first, so that email carried the text */
+  const measured=sold({pre:{v1:{n:1,kind:'measure',who:'Davy Snr',status:'booked',date:'2026-12-15',at:NOW}}});delete measured.accepted;
+  f.app.store.setDoc(docPath('jobs/a'),measured);await f.app.commands.measureBooked('a');assert.equal(f.sent.length,1);assert.equal(f.texts.length,1);assert.match(f.texts[0].body,/junk folder/);
+  f.app.store.updateDoc(docPath('jobs/a'),{accepted:{at:NOW,q:'q1',total:751.96,type:'Fitting'}});await f.app.commands.saleBooked('a');
+  assert.equal(f.sent.length,2,'the order email still goes');assert.equal(f.texts.length,1,'no second junk-folder text on the same job');
+  f.app.store.setDoc(docPath('jobs/b'),sold({ref:'M-SALE3',customer:{name:'Mrs Campbell',email:'customer@example.test',phone:'07700 900123'}}));await f.app.commands.saleBooked('b');
+  assert.equal(f.sent.length,3);assert.equal(f.texts.length,1,'a returning customer on the same mobile is not texted again');
+  f.app.store.setDoc(docPath('jobs/c'),sold({ref:'M-SALE4',customer:{name:'Mr Hill',email:'hill@example.test',phone:'07700900999'}}));await f.app.commands.saleBooked('c');
+  assert.equal(f.sent.length,4);assert.equal(f.texts.length,2,'a new customer gets theirs');
+ }finally{f.cleanup();}
+});
