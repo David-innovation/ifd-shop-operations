@@ -7463,11 +7463,30 @@ VIEWS.stocktake = function(){
   async function finish(){
     try { await patchDoc('stocktake/main', {status:'done', doneAt:nowISO(), doneBy:S.me.id || ''}); logDay('Opening stocktake finished'); toast('Opening stocktake finished'); } catch (e){ dbFail(e); }
   }
+  /* the owner's decision that Shopify's figures are the opening stock. Nothing in Shopify changes; it is recorded who decided and when. */
+  function acceptShopify(){
+    if (!needDb()) return;
+    const go = btn('Yes, Shopify is the opening stock', async () => {
+      go.disabled = true;
+      try {
+        await queue('stocktake/main', () => S.cap.db.doc('stocktake/main').set({status:'done', source:'shopify', doneAt:nowISO(), doneBy:S.me.id || '', startedAt:(S.take && S.take.startedAt) || nowISO(), by:S.me.id || '', applied:(S.take && S.take.applied) || {}}));
+        logDay('Opening stock taken from Shopify’s figures on the owner’s decision'); closeModal(); toast('Opening stocktake done: Shopify’s figures are the opening stock');
+      } catch (e){ go.disabled = false; dbFail(e); }
+    }, 'pri');
+    openModal(dlg('Use Shopify’s figures as the opening stock', h('div', {class:'sec'},
+      h('p', {text:'This records that what Shopify shows right now is everything in the shop. Nothing in Shopify is changed.'}),
+      h('p', {text:'From here on, deliveries booked in at the warehouse add to it and jobs take stock off it. The “Awaiting opening stocktake” warnings stop showing.'}),
+      h('p', {class:'muted', text:'Products with no stock count in Shopify stay as “Stock not tracked” until a count is entered for them. Any single figure can still be corrected with Count on the Stock screen.'})),
+      [btn('Cancel', closeModal), go]));
+  }
   function draw(force){
     if (!force && editingIn(body)) return;
     const st = S.take ? S.take.status : 'none';
     body.replaceChildren();
     if (U.msg) body.append(h('div', {class:'banner ' + (U.msg.bad ? 'bad' : 'info')}, h('p', {text:U.msg.text})));
+    if (st !== 'done' && S.me && S.me.role === 'owner') body.append(h('div', {class:'card'}, h('h3', {}, 'Owner: skip the count'),
+      h('p', {text:'If Shopify already shows everything in the shop, you can use its figures as the opening stock without counting bay by bay.'}),
+      h('div', {class:'bar'}, btn('Use Shopify’s figures as the opening stock', acceptShopify, 'pri'))));
     if (st === 'none'){
       body.append(h('div', {class:'card'}, h('h3', {}, 'Not started', chip('Awaiting opening stocktake', 'warn')),
         h('p', {text:'Count what is physically in each bay and on each rack. Nothing in Shopify changes until you review the differences and apply them one product at a time.'}),
@@ -7477,7 +7496,7 @@ VIEWS.stocktake = function(){
     }
     if (st === 'done'){
       body.append(h('div', {class:'card'}, h('h3', {}, 'Finished', chip('Stock checked ' + whenText(S.take.doneAt), 'ok')),
-        h('p', {text:Object.keys(S.take.applied || {}).length + ' products were counted and set in Shopify. Use Count on the Stock screen for any later correction.'})));
+        h('p', {text:S.take.source === 'shopify' ? 'Shopify’s figures were taken as the opening stock on the owner’s decision. Deliveries add to them and jobs take stock off. Use Count on the Stock screen for any later correction.' : Object.keys(S.take.applied || {}).length + ' products were counted and set in Shopify. Use Count on the Stock screen for any later correction.'})));
       return;
     }
     const bayPick = bayPicker('stBay', U.bay, 'Choose the bay or rack'); bayPick.addEventListener('change', e => { U.bay = e.target.value; });
