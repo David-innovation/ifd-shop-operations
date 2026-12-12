@@ -17,8 +17,8 @@ test('booking a measure emails the customer straight away, once, with the day an
   assert.equal(m.to,'customer@example.test');assert.equal(m.subject,'Your measure is booked · M-TEST1');
   assert.match(m.text,/^Hello Mrs Campbell,/);assert.match(m.text,/Your measure is booked for Tuesday, 15 December 2026\./);assert.match(m.text,/Reference: M-TEST1/);
   assert.match(m.text,/Your estimator will text you an arrival time slot by 12 noon the day before your visit\./);assert.match(m.text,/0141 952 5200/);
-  assert.doesNotMatch(m.text,/£|\bprice\b|pay your fitter|—/,'no prices and no dashes');assert.doesNotMatch(m.text,/Davy/,'staff names stay out of it');
-  assert.doesNotMatch(m.text+m.html,/talk (you )?through|your options|flooring choices/i,'the advice is given in the shop, not at the measure');assert.match(m.text,/All our flooring advice is given in the shop, so this visit is for measuring only\./);assert.match(m.text,/works your job out to the last 10cm, so you only pay for the flooring you need\. That can save hundreds of pounds on a job\./);assert.match(m.html,/last 10cm/);
+  assert.doesNotMatch(m.text,/£|\d\.\d\d\b|pay your fitter|—/,'no amounts and no dashes');assert.doesNotMatch(m.text,/Davy/,'staff names stay out of it');
+  assert.doesNotMatch(m.text+m.html,/talk (you )?through|your options|flooring choices/i,'the advice is given in the shop, not at the measure');assert.match(m.text,/At the visit\nAccurate measuring is what keeps your price down\. Our estimator will measure every area, and our state-of-the-art planning system then works your job out to the last 10cm\. You pay only for the flooring your home needs, which saves our customers hundreds of pounds\. All product advice is given in our showroom, so the visit itself is for measuring only\. Please make sure someone is in/);assert.match(m.html,/last 10cm/);
   assert.match(m.html,/YOUR MEASURE/);assert.match(m.html,/Your measure is booked/);assert.match(m.html,/M-TEST1/);
   await f.app.commands.poll();f.restart();await f.app.commands.poll();await f.app.commands.measureBooked('a');
   assert.equal(f.sent.length,1,'never twice for the same visit');
