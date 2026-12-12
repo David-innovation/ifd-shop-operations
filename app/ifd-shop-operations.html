@@ -1673,6 +1673,13 @@ window.IFDLogic = (function(){
     });
     return out;
   }
+  /* ---------- measures go in as soon as possible ----------
+     A customer left waiting a week for a measure has a week to shop around. Every measure and subfloor check is booked
+     for the soonest day, and never more than this many days ahead without the screen saying so. */
+  var MEASURE_WITHIN_DAYS = 3;
+  function daysAhead(dateISO, todayISO){ if (!validISO(dateISO) || !validISO(todayISO)) return 0; return Math.round((dateOf(dateISO) - dateOf(todayISO)) / 86400000); }
+  function measureTooFar(dateISO, todayISO){ return daysAhead(dateISO, todayISO) > MEASURE_WITHIN_DAYS; }
+  function measureWaitNote(dateISO, todayISO){ var n = daysAhead(dateISO, todayISO); return n > MEASURE_WITHIN_DAYS ? 'That is ' + n + ' days away. Measures are done within ' + MEASURE_WITHIN_DAYS + ' days so the customer is not left waiting and shopping around. Pick an earlier day, or send someone else.' : ''; }
   /* ---------- the job's salesperson ----------
      One person stays with a customer from start to finish: the first member of the shop to deal with them. That is the
      name given when the measure was booked, or failing that the first name put to a quote, a quote chase or the sale.
@@ -1680,7 +1687,7 @@ window.IFDLogic = (function(){
   function salesperson(job){
     var set = job && job.salesperson, first = null;
     if (set && String(set.name || '').trim()) return {name:String(set.name).trim(), at:set.at || '', from:'booked'};
-    function see(name, at, from){ name = String(name || '').trim(); if (!name || /^(the system|system|shop|customer|customer online|automatic .*)$/i.test(name)) return;   /* things the system or the customer did are nobody's sale */ if (!first || String(at || '') < String(first.at || '')) first = {name:name, at:at || '', from:from}; }
+    function see(name, at, from){ name = String(name || '').trim(); if (!name || /^(the system|system|shop|customer|customer online|automatic .*)$/i.test(name) || /\b(simulated|test only|no stock moved|practice)\b/i.test(name)) return;   /* things the system or the customer did are nobody's sale */ if (!first || String(at || '') < String(first.at || '')) first = {name:name, at:at || '', from:from}; }
     quotesOf(job).forEach(function(q){ see(q.byName, q.at, 'quote'); });
     Object.keys((job && job.chase) || {}).forEach(function(k){ var c = job.chase[k] || {}; see(c.byName, c.at, 'chase'); });
     if (job && job.accepted) see(job.accepted.byName, job.accepted.at, 'sale');
@@ -2224,7 +2231,7 @@ window.IFDLogic = (function(){
     levelFigures:levelFigures, isRoll:isRoll, unitFor:unitFor, fmtQty:fmtQty, ppmOf:ppmOf, rrpOf:rrpOf, rollPrice:rollPrice,
     linesOf:linesOf, stockLines:stockLines, payList:payList, paidOf:paidOf, balanceOf:balanceOf, shopTotal:shopTotal, creditOf:creditOf, fitterPaid:fitterPaid, fitterOwed:fitterOwed, owedText:owedText, receiptMessage:receiptMessage, fitterDue:fitterDue, quoteFitting:quoteFitting, longDay:longDay,
     MSG_STATE:MSG_STATE, MSG_TONE:MSG_TONE, MSG_KIND:MSG_KIND, msgsOf:msgsOf, msgWent:msgWent, msgWhen:msgWhen, msgsFor:msgsFor, msgFailed:msgFailed, msgText:msgText, bookingSnap:bookingSnap, confirmLast:confirmLast, confirmChanges:confirmChanges, confirmState:confirmState, confirmMessage:confirmMessage, confirmText:confirmText, confirmSubject:confirmSubject, confirmRevNo:confirmRevNo, bookingRev:bookingRev, snapChanges:snapChanges, cuttingInputKey:cuttingInputKey, cuttingApproved:cuttingApproved, underlayArea:underlayArea, cutSize:cutSize, prepNotes:prepNotes, preparationEstimate:preparationEstimate,preparationNotice:preparationNotice,subfloorNotice:subfloorNotice, arrivalLine:arrivalLine, receiptSubject:receiptSubject, receiptText:receiptText, accUnits:accUnits, accUnit:accUnit,
-    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, saleAsked:saleAsked, saleAnswers:saleAnswers, isPrepLabour:isPrepLabour, prepStock:prepStock, PREP_STOCK:PREP_STOCK, salesperson:salesperson, giveOut:giveOut, gripperPieces:gripperPieces, packStrips:packStrips, gripperNeed:gripperNeed, doorways:doorways, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
+    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, saleAsked:saleAsked, saleAnswers:saleAnswers, isPrepLabour:isPrepLabour, prepStock:prepStock, PREP_STOCK:PREP_STOCK, salesperson:salesperson, MEASURE_WITHIN_DAYS:MEASURE_WITHIN_DAYS, daysAhead:daysAhead, measureTooFar:measureTooFar, measureWaitNote:measureWaitNote, giveOut:giveOut, gripperPieces:gripperPieces, packStrips:packStrips, gripperNeed:gripperNeed, doorways:doorways, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
     canConfirmDiary:canConfirmDiary, canComplete:canComplete, hasShopifyDocs:hasShopifyDocs, warningsOf:warningsOf, searchJobs:searchJobs,
     needsArrival:needsArrival, arrivalConfirmed:arrivalConfirmed, arrivalState:arrivalState, triesOf:triesOf, visitsOf:visitsOf, BACK_REASONS:BACK_REASONS, backsOf:backsOf, backOpen:backOpen, backReason:backReason,
     FEATURE_STRIPS:FEATURE_STRIPS, featureStripItems:featureStripItems, PREMIUM_BAR_TYPES:PREMIUM_BAR_TYPES, PREMIUM_BAR_COLOURS:PREMIUM_BAR_COLOURS, PREMIUM_BARS:PREMIUM_BARS, barItems:barItems, supplierMissing:supplierMissing, supplierRisk:supplierRisk, stockAlarm:stockAlarm, STOCK_ALARM_DAYS:STOCK_ALARM_DAYS, supplierLead:supplierLead, BAR_KINDS:BAR_KINDS, specOf:specOf, specBars:specBars, toPrice:toPrice, quoted:quoted, CHASE_DAYS:CHASE_DAYS, CHASE_OUT:CHASE_OUT, quoteSent:quoteSent, chasesOf:chasesOf, quoteWait:quoteWait, quoteStage:quoteStage, orderNeeded:orderNeeded, onOrder:onOrder, cutsOf:cutsOf, toCut:toCut, quotesOf:quotesOf, quoteOf:quoteOf, quoteLines:quoteLines, quoteTotal:quoteTotal, quoteMessage:quoteMessage, quoteText:quoteText, quoteSubject:quoteSubject, quoteRef:quoteRef, quoteParts:quoteParts, quoteFeeNotice:quoteFeeNotice, fittingPackage:fittingPackage, jobFees:jobFees, wordsOf:wordsOf, DEFAULT_TERMS:DEFAULT_TERMS, DEFAULT_PREP:DEFAULT_PREP, quoteRows:quoteRows, PRICE_DEFAULTS:PRICE_DEFAULTS, PRICE_FIELDS:PRICE_FIELDS, PRICE_PLAIN:PRICE_PLAIN, priceList:priceList, discountsOf:discountsOf, floorKind:floorKind, choiceOf:choiceOf, woodRooms:woodRooms, catalogue:catalogue, roomUnderlays:roomUnderlays, packPlan:packPlan, packSignature:packSignature, covClash:covClash, discounted:discounted, isFitting:isFitting, hasSize:hasSize, firstName:firstName, lastFindings:lastFindings, HSL_RE:HSL_RE, hslOf:hslOf, hslArea:hslArea, hslText:hslText, stairRun:stairRun, carpetPlan:carpetPlan, roomWidths:roomWidths, planFor:planFor, carpetGroups:carpetGroups, supplyPlan:supplyPlan, cutPlanSignature:cutPlanSignature, CUT_EXTRA:CUT_EXTRA, pricingOf:pricingOf, saleMissing:saleMissing,
@@ -2288,6 +2295,10 @@ const S = {
 
 /* ---------- small helpers ---------- */
 function $(s){ return document.querySelector(s); }
+/* A part of a screen that is left out is given as null. Left alone, the browser prints that as the word "null". This
+   drops anything that is not there before it reaches the page, on every screen at once. */
+(function(){ if (typeof Element === 'undefined' || !Element.prototype.replaceChildren || Element.prototype.replaceChildren.ifdSafe) return; const real = Element.prototype.replaceChildren;
+  const safe = function(){ return real.apply(this, Array.prototype.filter.call(arguments, x => x != null && x !== false)); }; safe.ifdSafe = true; Element.prototype.replaceChildren = safe; })();
 function h(tag, props){
   const el = document.createElement(tag);
   if (props) for (const k of Object.keys(props)){
@@ -4146,8 +4157,8 @@ function areaBox(getPc, onPick, opts){
       return rows;
     };
     if (asap && who){
-      add(box, [h('p', {}, h('b', {text:'Subfloor checks go in as soon as possible'})), opts.strip ? h('p', {class:'small muted', text:'This does not wait for a day in the area. Pick the soonest free day in ' + who + '’s diary.'})
-        : [h('p', {class:'small muted', text:'This does not wait for a day in the area. Soonest days for ' + who + ':'}), soonest()]]);
+      add(box, [h('p', {}, h('b', {id:'asapHead', text:((opts.asapWhat && opts.asapWhat()) || 'Subfloor checks') + ' go in as soon as possible'})), opts.strip && !opts.soonestRows ? h('p', {class:'small muted', text:'This does not wait for a day in the area. Pick the soonest free day in ' + who + '’s diary.'})
+        : [h('p', {class:'small muted', text:'This does not wait for a day in the area: get it done within ' + L.MEASURE_WITHIN_DAYS + ' days. Soonest days for ' + who + ':'}), soonest()]]);
       return;
     }
     if (!a.out){ add(box, h('p', {class:'small muted', text:pc.trim() ? 'That does not read as a postcode yet.' : opts.empty || 'Enter the postcode to see when ' + (who || 'we') + (who ? ' is' : ' are') + ' next in that area.'})); return; }
@@ -5378,9 +5389,10 @@ function measureDialog(lead=null){
     if (!p || !L.validISO(d)){ clash.textContent = ''; return; }
     if (offMsg(p, d)){ clash.textContent = offMsg(p, d); return; }
     const load = dayLoad(p, d, {id:''}, null);
-    clash.textContent = load.length ? p + ' already has on ' + L.fmtDay(d) + ': ' + load.join(', ') + '.' : p + ' has nothing else booked on ' + L.fmtDay(d) + '.';
+    const far = L.measureWaitNote(d, L.todayISO()); clash.style.color = far ? 'var(--bad)' : ''; clash.style.fontWeight = far ? '700' : '';
+    clash.textContent = (load.length ? p + ' already has on ' + L.fmtDay(d) + ': ' + load.join(', ') + '.' : p + ' has nothing else booked on ' + L.fmtDay(d) + '.') + (far ? ' ' + far : '');
   };
-  const area = areaBox(() => post.value, d => { date.value = d; dayPick.refresh(); showClash(); }, {needPerson:true, strip:true, person:() => who.value(), asap:() => kind === 'subfloor' || kind === 'both'});
+  const area = areaBox(() => post.value, d => { date.value = d; dayPick.refresh(); showClash(); }, {needPerson:true, strip:true, soonestRows:true, person:() => who.value(), asap:() => true, asapWhat:() => kind === 'subfloor' ? 'Subfloor checks' : 'Measures'});
   const dayPick = dayStrip(date, {needPerson:true, quiet:true, person:() => who.value(), post:() => post.value});
   post.addEventListener('input', () => { area.refresh(); dayPick.refresh(); }); date.addEventListener('change', showClash);
   const draw = () => {
@@ -5848,10 +5860,11 @@ function visitDialog(job, v, preset){
     if (!p || !L.validISO(d)){ clash.textContent = ''; return; }
     if (offMsg(p, d)){ clash.textContent = offMsg(p, d); return; }
     const load = dayLoad(p, d, job, v);
-    clash.textContent = load.length ? p + ' already has on ' + L.fmtDay(d) + ': ' + load.join(', ') + '.' : p + ' has nothing else booked on ' + L.fmtDay(d) + '.';
+    const far = L.measureWaitNote(d, L.todayISO()); clash.style.color = far ? 'var(--bad)' : ''; clash.style.fontWeight = far ? '700' : '';
+    clash.textContent = (load.length ? p + ' already has on ' + L.fmtDay(d) + ': ' + load.join(', ') + '.' : p + ' has nothing else booked on ' + L.fmtDay(d) + '.') + (far ? ' ' + far : '');
   };
   date.addEventListener('change', showClash);
-  const area = areaBox(() => (job.customer || {}).postcode, d => { date.value = d; dayPick.refresh(); showClash(); }, {skipJob:job.id, skipVisit:editing ? v.k : '', needPerson:true, strip:true, person:() => who.value(), asap:() => kind === 'subfloor' || kind === 'both', empty:'There is no postcode on this job, so the area cannot be checked.'});
+  const area = areaBox(() => (job.customer || {}).postcode, d => { date.value = d; dayPick.refresh(); showClash(); }, {skipJob:job.id, skipVisit:editing ? v.k : '', needPerson:true, strip:true, soonestRows:true, person:() => who.value(), asap:() => true, asapWhat:() => kind === 'subfloor' ? 'Subfloor checks' : 'Measures', empty:'There is no postcode on this job, so the area cannot be checked.'});
   const dayPick = dayStrip(date, {needPerson:true, quiet:true, skipJob:job.id, skipVisit:editing ? v.k : '', person:() => who.value(), post:() => (job.customer || {}).postcode});
   draw(); showClash();
   openModal(dlg(editing ? 'Change the visit' : staged ? 'Book the ' + L.PRE_KINDS[kind].toLowerCase() : 'Book a measure or inspection', h('div', {class:'sec'},

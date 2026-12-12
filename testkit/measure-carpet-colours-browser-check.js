@@ -54,7 +54,13 @@ const SHOTS = process.argv[2] || '';
 
   /* 4. booked: each colour is one choice carrying the widths it comes in, and no single width is assumed */
   await m.locator('input[name=mWho][value=__other]').check(); await m.locator('#mWhoOther').fill('Davy Snr'); await m.locator('#mPost').fill('G81 5DD'); await m.locator('#mName').fill('Colour Customer'); await m.locator('#mPhone').fill('07700 900778');
+  /* measures go in as soon as possible: the soonest days are offered first, and a day too far off is said in red */
+  await page.waitForSelector('#asapHead'); assert.equal(await m.locator('#asapHead').innerText(), 'Measures go in as soon as possible'); assert.match(await m.innerText(), /get it done within 3 days\. Soonest days for Davy Snr:/); assert.ok(await m.getByRole('button', {name:'Use this date', exact:true}).count() >= 4);
+  assert.doesNotMatch(await m.innerText(), /\bnull\b|undefined/, 'nothing that is not there is printed as a word');
   await page.evaluate(d => { const i = document.querySelector('#mDate'); i.value = d; i.dispatchEvent(new Event('change', {bubbles:true})); }, day(5));
+  assert.match(await m.innerText(), /That is 5 days away\. Measures are done within 3 days so the customer is not left waiting and shopping around\. Pick an earlier day, or send someone else\./);
+  await page.evaluate(d => { const i = document.querySelector('#mDate'); i.value = d; i.dispatchEvent(new Event('change', {bubbles:true})); }, day(2));
+  assert.doesNotMatch(await m.innerText(), /days away\. Measures are done within/);
   await m.locator('#mEmail').fill('colour@example.com').catch(() => {}); assert.match(await m.innerText(), /You stay this customer’s salesperson from the measure to the fitting\./); await m.locator('#mSalesBy').fill('Libby'); await m.getByRole('button', {name:'Book the measure', exact:true}).click(); await page.locator('#mBooked').waitFor({timeout:15000}); const bookedText = await page.locator('#mBooked').innerText();
   if (SHOTS) await page.locator('#modal .dlg').screenshot({path:path.join(SHOTS, 'measure-booked.png')});
   await m.getByRole('button', {name:'Done', exact:true}).click(); await page.waitForFunction(() => document.querySelector('#modal').hidden);
