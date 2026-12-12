@@ -42,7 +42,7 @@ const SHOTS = process.argv[2] || '';
   /* 3. New build: one tick puts underlay, grippers and door bars on every area; the customer picks the underlay and the bar colour once */
   const ticked = async i => (await areas().nth(i).locator('.tick').evaluateAll(ls => ls.filter(l => l.querySelector('input').checked).map(l => l.textContent.trim()))).join('|');
   const offered = async i => (await areas().nth(i).locator('.tick').evaluateAll(ls => ls.map(l => l.textContent.trim()))).join('|');
-  assert.equal(await offered(0), 'Underlay|Grippers|Door bars|Uplift and take away the old flooring|Doors to trim', 'moving furniture is not asked at the booking');
+  assert.equal(await offered(0), 'Underlay|Grippers|Stair runner|Door bars|Uplift and take away the old flooring|Doors to trim', 'moving furniture is not asked at the booking');
   assert.equal(await brief.locator('#mbNewGrade').count(), 0); await brief.locator('#mbNewBuild').check();
   assert.equal(await ticked(0), 'Underlay|Grippers|Door bars'); assert.equal(await ticked(1), 'Underlay|Grippers|Door bars');
   await brief.locator('#mbNewGrade').selectOption('12'); await brief.locator('#mbNewBar').selectOption({label:'Chrome'});

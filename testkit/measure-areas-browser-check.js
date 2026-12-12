@@ -47,7 +47,7 @@ const SHOTS = process.argv[2] || '';
   await brief.locator('#mbFind1').fill('apollo plus'); const range = areas().nth(1).locator('.floor-row.tone-range').first(); await range.waitFor(); const rangeName = (await range.locator('.floor-name').innerText()).trim();
   await range.click(); await areas().nth(1).getByLabel('Supplier colour').fill('Silver 880'); await areas().nth(1).getByRole('button', {name:'Use this product', exact:true}).click();
   assert.match(await areas().nth(1).locator('.bfloor').innerText(), new RegExp(rangeName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '.*Silver 880')); assert.equal(await ticked(1), 'Underlay|Grippers', 'a carpet starts with underlay and grippers');
-  assert.equal(await offered(1), 'Underlay|Grippers|Door bars|Uplift and take away the old flooring|Doors to trim', 'a carpet keeps grippers and is not offered beading');
+  assert.equal(await offered(1), 'Underlay|Grippers|Stair runner|Door bars|Uplift and take away the old flooring|Doors to trim', 'a carpet keeps grippers and is not offered beading');
   assert.deepEqual(await areas().nth(1).getByLabel('Underlay for area 2').locator('option').allInnerTexts(), ['Super Soft 10mm', 'Superior 12mm']);
   await areas().nth(1).locator('.tick', {hasText:'Underlay'}).locator('input').uncheck();   /* no underlay in the bedrooms */
   assert.equal(await areas().nth(1).getByLabel('Underlay for area 2').count(), 0, 'no underlay, so nothing to choose');

@@ -42,7 +42,7 @@ test('the quote, booking confirmation and reminder carry the notes', () => {
 test('stair runner jobs explain the two visits in the quote, confirmation, reminder and quote email', () => {
   const j = job({rooms:{r1:{n:1, name:'Stairs', len:1, wid:1, area:1, spec:{fitting:true, floor:'carpet', runner:true}}}, quotes:{q1:{n:1, at:'2026-12-01T09:00:00.000Z', lines:[{key:'fit', label:'Fitting', price:100}]}}});
   assert.match(L.RUNNER_NOTE, /two visits/); assert.match(L.RUNNER_NOTE, /our own workshop/); assert.doesNotMatch(L.RUNNER_NOTE, /—|\d+ days/);
-  assert.deepStrictEqual(plain(L.careNotes(j)).map(n => n.title), ['Your stair runner']);
+  assert.deepStrictEqual(plain(L.careNotes(j)).map(n => n.title), ['Your stair runner', 'Getting ready for your runner']);
   const q = L.quoteOf(j);
   assert.ok(L.quoteMessage(j, q, SHOP).includes('Your stair runner\n' + L.RUNNER_NOTE));
   assert.ok(L.confirmMessage(j, SHOP).includes('Your stair runner\n' + L.RUNNER_NOTE));
