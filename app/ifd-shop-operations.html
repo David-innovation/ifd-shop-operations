@@ -3587,7 +3587,7 @@ function setHomeBay(num, bay){ const cur = S.homeBays.get(num) || {}; return S.c
 /* ---------- where stock is: two warehouses and the shop floor ----------
    Every product and roll can be moved. Staff say where it is now (the place, and a bay if it has one) and the move is
    kept with who did it and when, so the owner always knows where everything is. */
-const PLACES = ['Warehouse 1', 'Warehouse 2', 'Shop floor'];
+const PLACES = ['Warehouse 4', 'Warehouse 8', 'Shop floor'];
 function placeText(rec){ rec = rec || {}; return [rec.place, rec.bay].filter(Boolean).join(', '); }
 function moveStockDialog(p, v){
   if (!needDb()) return;
@@ -4303,7 +4303,7 @@ function drawSheet(){
       btn('Close', closeSheet, 'sm')),
     h('div', {class:'panel-body'},
       backCard, warns.filter(w => !(bo && w.text.indexOf('Sent back by ') === 0) && !(confirmBanner && /^(Fitting confirmation not sent|Needs reconfirmation)/.test(w.text))).map(w => h('div', {class:'banner ' + w.tone}, h('p', {text:w.text}))),
-      L.roomsOf(job).some(r=>(L.specOf(r)||{}).floor==='carpet') ? cuttingCard(job) : null, h('a',{class:'btn',href:'/job-layout?job='+encodeURIComponent(job.id),target:'_blank',rel:'noopener',text:'View / print connected room layout'}), job.measureHandover ? h('div',{class:'card'},h('h3',{text:'Estimator job package — review price & email'}),h('p',{text:'Measurements, room plans, products, accessories, preparation notes and customer signature are saved together below. Next: review the price and email the branded quote. The cutting plan and exact accessory amounts are worked out automatically.'}),btn('Review price & email quote',()=>quoteDialog(job),'pri'),h('p',{text:job.measureHandover.name+' · '+job.measureHandover.at}),h('p',{text:job.measureHandover.statement}),measureSignaturePicture(job.measureHandover),h('p',{text:'Rooms: '+job.measureHandover.rooms.map(r=>r.name).join(', ')}),h('p',{text:'Signed measurement record saved on this job. Check any later changes before pricing.'})) : null, toPriceBanner, orderBanner, cutBanner, confirmBanner, priceQuoteCard, msgsCard, customerSignCard, custCard, pricingCard, briefCard, itemsCard, checksCard(job), diaryCard, arrivalCard, visitsCard, backLog, moneyCard, notesCard, quoteCard, finishCard,
+      L.roomsOf(job).some(r=>(L.specOf(r)||{}).floor==='carpet') ? cuttingCard(job) : null, h('a',{class:'btn',href:'/job-layout?job='+encodeURIComponent(job.id),target:'_blank',rel:'noopener',text:'View / print connected room layout'}), job.measureHandover ? h('div',{class:'card'},h('h3',{text:'Estimator job package — review price & email'}),h('p',{text:'Measurements, room plans, products, accessories, preparation notes and customer signature are saved together below. Next: review the price and email the branded quote. The cutting plan and exact accessory amounts are worked out automatically.'}),btn('Review price & email quote',()=>quoteDialog(job),'pri'),h('p',{text:job.measureHandover.name+' · '+job.measureHandover.at}),h('p',{text:job.measureHandover.statement}),measureSignaturePicture(job.measureHandover),h('p',{text:'Rooms: '+job.measureHandover.rooms.map(r=>r.name).join(', ')}),h('p',{text:'Signed measurement record saved on this job. Check any later changes before pricing.'})) : null, toPriceBanner, orderBanner, cutBanner, confirmBanner, priceQuoteCard, msgsCard, customerSignCard, custCard, deliveryProofCard(job), shelfCard(job), pricingCard, briefCard, itemsCard, checksCard(job), diaryCard, arrivalCard, visitsCard, backLog, moneyCard, notesCard, quoteCard, finishCard,
       historyCard(job, logs)));
   /* Only what this stage of the job needs. A measure that is still to be done is the customer, the visit and what the
      visit is for. Until the customer has said yes, nothing about installation days, money or sign-off is shown. */
@@ -6941,6 +6941,67 @@ function collectionDialog(job){
  const go=btn('Confirm collection & email receipt',async()=>{go.disabled=true;try{await runCmd('collection.complete',{jobId:job.id,key,method:how.value,amount:bal,paymentReceived:received.checked,byName:who.value});closeModal();toast('Collection saved. Check Messages for the receipt email.');releaseHeld(job.id);}catch(e){s.say(e.message||'Could not confirm collection.',true);go.disabled=false;}},'pri');
  openModal(dlg('Customer collection',h('div',{class:'sec'},h('h2',{text:(job.customer?.name||'Customer')+' · '+job.ref}),h('p',{text:'Order total '+L.money(L.shopTotal(job))+' · Still to pay '+L.money(bal)}),bal>0?h('div',{},field('How did the customer pay?',how),h('label',{},received,' I have received '+L.money(bal))):h('p',{text:'Already paid: '+L.payList(job).filter(p=>!p.void).map(p=>(p.method||'Method missing')+' '+L.money(p.amount)).join(', ')}),field('Recorded by',who),h('p',{text:job.customer?.email?'The itemised thank-you receipt will go to '+job.customer.email+'.':'No email address saved. Add it on the customer record; the receipt will remain waiting until then.'}),s.box),[btn('Cancel',closeModal),go]));
 }
+/* proof of delivery: a photo of the goods where they were left, the customer prints their name and signs, then the job is
+   completed and the customer gets a thank-you email */
+/* sold and waiting to go: where it is shelved, and a way to record it or move it */
+function shelfCard(job){
+  if (job.status !== 'open' || !['Collection', 'Delivery'].includes(job.type) || !L.linesOf(job).length) return null; const r = job.shelved;
+  return h('div', {class:'card', id:'shelfCard'}, h('h3', {}, 'Where the order is', h('span', {class:'bar'}, btn(r ? 'Moved it' : 'Shelved it', () => shelveDialog(job), 'sm', {id:'shelveBtn'}))),
+    h('p', {id:'shelfNow', text:r ? r.place + ', ' + r.shelf + '. Shelved by ' + (r.byName || 'staff') + ' ' + whenText(r.at) + '.' : 'Not shelved yet. When it is put away for the customer, record where.'}));
+}
+function shelveDialog(job){
+  const cur = job.shelved || {}, s = sayer(), place = h('select', {class:'in', id:'shelfPlace'}, h('option', {value:'', text:'Choose where it is'}), (S.places || PLACES).map(x => h('option', {value:x, text:x, selected:x === cur.place})));
+  const shelf = h('input', {class:'in', id:'shelfShelf', type:'text', value:cur.shelf || '', placeholder:'Shelf or bay, for example C3'});
+  openModal(dlg('Where is the order?', h('div', {class:'sec', id:'shelfForm'}, h('p', {}, h('b', {text:((job.customer || {}).name || 'Customer') + ', ' + (job.ref || '')})), field('Where', place), field('Shelf or bay', shelf), s.box),
+    [btn('Cancel', closeModal), btn('Save', async () => {
+      try { const r = await fetch('/api/shelving', {method:'POST', headers:{'Content-Type':'application/json', 'X-IFD':'1'}, body:JSON.stringify({jobId:job.id, place:place.value, shelf:shelf.value})}), out = await r.json().catch(() => ({}));
+        if (!r.ok) throw {user:(out.error && out.error.message) || 'Not saved.'}; closeModal(); toast('Saved: ' + out.shelved.place + ', ' + out.shelved.shelf); } catch (e){ s.say(e.user || explain(e, true), true); }
+    }, 'pri')]));
+}
+function deliveryProofCard(job){
+  const r = job.deliveryProof; if (!r) return null; const pic = id => h('a', {href:'/_blob/' + id, target:'_blank', rel:'noopener'}, h('img', {src:'/_blob/' + id, alt:'Delivery photo', style:'width:110px;height:110px;object-fit:cover;border-radius:8px'}));
+  return h('div', {class:'card', id:'deliveryProof'}, h('h3', {text:'Proof of delivery'}), h('p', {text:'Delivered ' + whenText(r.at) + '. Signed for by ' + r.name + '. Recorded by ' + (r.byName || 'staff') + '.' + (r.note ? ' Note: ' + r.note : '')}),
+    h('div', {class:'bar'}, r.photos.map(pic)), h('p', {class:'small muted', text:'Signature'}), h('img', {src:'/_blob/' + r.signature, alt:'Customer signature', style:'max-width:320px;width:100%;background:#fff;border-radius:8px'}));
+}
+function deliveryDialog(job){
+  if (!S.cap.assets){ toast('Photos cannot be added from this login.', true); return; }
+  const s = sayer(), bal = L.balanceOf(job), photos = [], key = 'dl' + uid();
+  const thumbs = h('div', {class:'bar', id:'deliveryPhotos'}), inp = h('input', {type:'file', accept:'image/*', capture:'environment', multiple:true, hidden:true, id:'deliveryPhotoInput'});
+  const add = btn('Take a photo', () => inp.click(), 'sm', {id:'deliveryAddPhoto'});
+  inp.addEventListener('change', async () => {
+    const files = Array.from(inp.files || []).slice(0, 6 - photos.length); inp.value = ''; if (!files.length) return;
+    add.disabled = true; add.textContent = 'Storing';
+    for (const f of files){ try { const r = await storePic(await shrink(f)); photos.push(r.id); thumbs.append(h('img', {src:'/_blob/' + r.id, alt:'Delivery photo', style:'width:96px;height:96px;object-fit:cover;border-radius:8px'})); } catch (e){ s.say(picProblem(e), true); break; } }
+    add.disabled = photos.length >= 6; add.textContent = photos.length ? 'Take another photo' : 'Take a photo';
+  });
+  const name = h('input', {class:'in', id:'deliveryName', type:'text', autocomplete:'off', placeholder:'Customer prints their name'}), note = h('input', {class:'in', id:'deliveryNote', type:'text', placeholder:'For example: left in the hall'});
+  const cv = h('canvas', {class:'pad', id:'deliverySign', width:'900', height:'300', 'aria-label':'Customer signature', style:'background:#fff;border-radius:8px;width:100%;height:auto;aspect-ratio:3/1;touch-action:none'}), ctx = cv.getContext('2d');
+  let strokes = [], cur = null;
+  const paint = () => { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.strokeStyle = '#111'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    strokes.forEach(st => { ctx.beginPath(); st.forEach((p, i) => { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); if (st.length === 1) ctx.lineTo(st[0][0] + 0.1, st[0][1]); ctx.stroke(); }); };
+  const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) {} cur = [pos(e)]; strokes.push(cur); paint(); });
+  cv.addEventListener('pointermove', e => { if (!cur) return; cur.push(pos(e)); paint(); });
+  cv.addEventListener('pointerup', () => { cur = null; }); cv.addEventListener('pointercancel', () => { cur = null; }); paint();
+  const go = btn('Complete the delivery', async () => {
+    if (!photos.length){ s.say('Take at least one photo of the delivery where it was left.', true); return; }
+    if (name.value.trim().length < 2){ s.say('The customer prints their name.', true); return; }
+    if (!strokes.length){ s.say('The customer signs in the box.', true); return; }
+    go.disabled = true; s.say('Saving the signature');
+    let sig; try { sig = await storePic(await new Promise(r => cv.toBlob(r, 'image/png'))); } catch (e){ go.disabled = false; s.say(picProblem(e), true); return; }
+    try { const out = await runCmd('delivery.complete', {jobId:job.id, key:key, photos:photos, name:name.value.trim(), signature:sig.id, note:note.value.trim()});
+      releaseHeld(job.id);
+      openModal(dlg('Delivered', h('div', {class:'sec', id:'deliveryDone'}, h('p', {}, h('b', {text:'Delivery complete. '}), 'Signed for by ' + name.value.trim() + '.'),
+        h('p', {text:out.thanks === 'none' ? 'There is no email address for this customer, so no thank-you email went. Add it with Edit details.' : out.thanks === 'failed' ? 'The thank-you email could not send. Open Messages to retry.' : 'The customer has been sent a thank-you email.'})), [btn('Close', closeModal, 'pri')]));
+    } catch (e){ go.disabled = false; s.say(explain(e, true), true); }
+  }, 'pri');
+  openModal(dlg('Mark as delivered', h('div', {class:'sec', id:'deliveryForm'}, h('p', {}, h('b', {text:((job.customer || {}).name || 'Customer') + ', ' + (job.ref || '')})),
+    bal > 0 ? h('div', {class:'banner warn'}, h('p', {text:L.money(bal) + ' is still to pay. Take the payment before you leave, or it stays flagged as owed.'})) : null,
+    h('h4', {text:'1. Photo of the delivery where it was left'}), h('div', {class:'bar'}, add, inp), thumbs,
+    h('h4', {text:'2. The customer prints their name'}), name,
+    h('h4', {text:'3. The customer signs'}), cv, h('div', {class:'bar'}, btn('Clear the signature', () => { strokes = []; paint(); }, 'sm')),
+    field('Note (optional)', note), s.box), [btn('Cancel', closeModal), go]));
+}
 function completeDialog(job){
   if (!needDb()) return;
   const can = L.canComplete(job), word = L.DONE_WORD[job.type] || 'Done', bal = L.balanceOf(job);
@@ -6950,6 +7011,7 @@ function completeDialog(job){
   }
   if (job.type === 'Fitting'){ signOffDialog(job); return; }
   if (job.type === 'Collection'){ collectionDialog(job); return; }
+  if (job.type === 'Delivery'){ deliveryDialog(job); return; }
   openModal(dlg('Mark as ' + word.toLowerCase(), h('div', {class:'sec'},
     h('p', {text:((job.customer || {}).name || 'This job') + ', ' + (job.ref || '') + '.'}),
     bal > 0 && !S.fitterMode ? h('div', {class:'banner warn'}, h('p', {text:L.money(bal) + ' is still to pay. Take the payment first, or carry on and it will stay flagged as owed.'})) : null),

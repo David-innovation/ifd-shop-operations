@@ -55,7 +55,7 @@ const shots = process.argv[2] || '';
   await page.click('#jobConfirm'); await page.waitForFunction(() => /^Booked in for/.test(document.querySelector('#message').textContent));
   assert.equal(await said(page), 'Booked in for Mrs Campbell (M-CAMP): 5 packs of Kensington Oak 8mm Laminate in W4-02.\n3 packs of this is still to come.');
   assert.deepEqual([job('camp').lines.l1.state, L.supplyOf(job('camp').lines.l1).bay, shop.state.held['gid://shopify/InventoryItem/703']], ['part', 'W4-02', 5]);
-  assert.match(await page.locator('.jobrow', {hasText:'Mrs Campbell'}).innerText(), /3 packs\s*still to come/, 'the list now shows what is left');
+  { const tt = await page.locator('.jobrow', {hasText:'Mrs Campbell'}).allInnerTexts(); assert.ok(tt.some(x => /3 packs\s*still to come/.test(x)), 'the list now shows what is left: ' + JSON.stringify(tt)); }
   /* the rest arrives: the job has everything, and it comes off the list */
   await page.locator('.jobrow', {hasText:'Mrs Campbell'}).click(); assert.equal(await page.locator('#jobQty').inputValue(), '3'); await page.selectOption('#jobBay', 'W4-02'); await page.click('#jobCheck'); await page.click('#jobConfirm');
   await page.waitForFunction(() => /everything for this job/.test(document.querySelector('#message').textContent));
@@ -68,7 +68,7 @@ const shots = process.argv[2] || '';
 
   /* ----- shop stock, below: the four steps ----- */
   assert.match(await page.locator('#reference').innerText(), /If the label names a customer or a job, do not book it in here\. Use the list at the top/);
-  assert.deepEqual(await page.locator('.step:not([hidden]) h2 .n').allTextContents(), ['★', '1', '2']);
+  assert.deepEqual(await page.locator('.step:not([hidden]) h2 .n').allTextContents(), ['★', '1', '2', '▣']);
   await page.fill('#supplier', 'Associated Weavers'); await page.fill('#search', 'oak'); await page.locator('#results button', {hasText:'Kensington Oak 8mm Laminate'}).click();
   assert.match(await page.locator('#entry').innerText(), /3\s*What arrived and where it is\s*Kensington Oak 8mm Laminate/);
   await page.click('#review'); assert.equal(await said(page), 'Still needed: the delivery note number, the line on the delivery note, the bay.'); assert.equal(await page.locator('#check').isHidden(), true);

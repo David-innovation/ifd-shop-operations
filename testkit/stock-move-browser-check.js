@@ -18,17 +18,17 @@ const OUT = process.argv[2] || '';
   const openItem = async (q, name) => { await page.evaluate(() => { document.querySelector('#modal').hidden = true; location.hash = '#stock'; }); await page.waitForSelector('#stockSearch'); await page.fill('#stockSearch', q); await page.press('#stockSearch', 'Enter'); await page.locator('button.row', {hasText:name}).first().click(); await modal.getByRole('button', {name:'Move', exact:true}).first().waitFor(); };
   const move = async (place, bay) => { await modal.getByRole('button', {name:'Move', exact:true}).first().click(); await page.waitForSelector('#moveStockForm'); await page.selectOption('#movePlace', place); if (bay !== undefined) await page.selectOption('#moveBay', bay);
     await modal.getByRole('button', {name:'Move it', exact:true}).click(); await page.waitForSelector('#moveDone'); return modal.innerText(); };
-  /* a pack product: not recorded, then into Warehouse 1 bay W1-01, then out to the shop floor */
+  /* a pack product: not recorded, then into Warehouse 4 bay W1-01, then out to the shop floor */
   await openItem('kensington', 'Kensington'); assert.match(await modal.innerText(), /Where it is not recorded/);
-  assert.match(await move('Warehouse 1', 'W1-01'), /is now in Warehouse 1, W1-01\./);
-  await openItem('kensington', 'Kensington'); assert.match(await modal.innerText(), /Warehouse 1, W1-01/);
-  await modal.getByRole('button', {name:'Move', exact:true}).first().click(); await page.waitForSelector('#moveStockForm'); assert.match(await page.locator('#moveNow').innerText(), /Now: Warehouse 1, W1-01/);
+  assert.match(await move('Warehouse 4', 'W1-01'), /is now in Warehouse 4, W1-01\./);
+  await openItem('kensington', 'Kensington'); assert.match(await modal.innerText(), /Warehouse 4, W1-01/);
+  await modal.getByRole('button', {name:'Move', exact:true}).first().click(); await page.waitForSelector('#moveStockForm'); assert.match(await page.locator('#moveNow').innerText(), /Now: Warehouse 4, W1-01/);
   await page.selectOption('#movePlace', 'Shop floor'); await page.selectOption('#moveBay', ''); if (OUT) await modal.locator('.dialog, > *').first().screenshot({path:path.join(OUT, 'move-stock.png')});
   await modal.getByRole('button', {name:'Move it', exact:true}).click(); await page.waitForSelector('#moveDone'); assert.match(await modal.innerText(), /is now in Shop floor\./);
-  const rec = Object.values(Object.fromEntries(app.store.list('bays').map(r => [r.id, r.data])))[0]; assert.equal(rec.place, 'Shop floor'); assert.equal(rec.moves.length, 2); assert.equal(rec.moves[1].from, 'Warehouse 1, W1-01'); assert.equal(rec.moves[1].to, 'Shop floor'); assert.equal(rec.moves[1].byName, 'David');
-  await openItem('kensington', 'Kensington'); await modal.getByRole('button', {name:'Move', exact:true}).first().click(); await page.waitForSelector('#moveHistory'); assert.match(await page.locator('#moveHistory').innerText(), /Warehouse 1, W1-01 to Shop floor, by David/);
+  const rec = Object.values(Object.fromEntries(app.store.list('bays').map(r => [r.id, r.data])))[0]; assert.equal(rec.place, 'Shop floor'); assert.equal(rec.moves.length, 2); assert.equal(rec.moves[1].from, 'Warehouse 4, W1-01'); assert.equal(rec.moves[1].to, 'Shop floor'); assert.equal(rec.moves[1].byName, 'David');
+  await openItem('kensington', 'Kensington'); await modal.getByRole('button', {name:'Move', exact:true}).first().click(); await page.waitForSelector('#moveHistory'); assert.match(await page.locator('#moveHistory').innerText(), /Warehouse 4, W1-01 to Shop floor, by David/);
   /* a carpet roll can be moved too */
-  await openItem('sirius', 'Sirius'); assert.match(await move('Warehouse 2', 'W2-04'), /is now in Warehouse 2, W2-04\./);
+  await openItem('sirius', 'Sirius'); assert.match(await move('Warehouse 8', 'W2-04'), /is now in Warehouse 8, W2-04\./);
   assert.deepEqual(errors, []); await browser.close(); app.close(); fs.rmSync(dir, {recursive:true, force:true});
   console.log('PASS stock move: products and rolls moved between the warehouses and the shop floor, with bay and history');
 })().catch(e => { console.error(e); process.exit(1); });

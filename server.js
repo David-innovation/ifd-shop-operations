@@ -32,7 +32,7 @@ function create(opts){
   const texter = opts.texter || sms.make(env, fetchImpl, log), mailer = opts.mailer || mail.make(env, log);
   const goodsIn=require('./lib/goods-in').make({st,shop,now,broadcast,L});
   const clearance=require('./lib/clearance').make({st,localStock:shop,goodsIn,now,broadcast});
-  const manage=require('./lib/management-code').make({st,now});
+  const manage=require('./lib/management-code').make({st,now}),shelving=require('./lib/shelving').make({st,now,broadcast});
   const rollEnds=require('./lib/roll-ends').make({st,shop,now,broadcast,mailer,manage,ranges:()=>require('./lib/supplier-ranges').list()});
   const trade=require('./lib/trade').make({dataDir,now,mailer});
   /* nightly records and pictures, emailed off the hosting; owner page at /backups */
@@ -119,7 +119,7 @@ function create(opts){
   const quoteAcceptance=require('./lib/quote-acceptance').make({st,L,now,broadcast,baseUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com'});
   const feedback=require('./lib/fitter-feedback').make({st,now,broadcast,baseUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com'});
   const signoffCopy=require('./lib/signoff-copy').make({st,now,baseUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com'});
-  const cmds = commands.make({st, L, texter, mailer, now, log, broadcast, rollEnds, quoteAcceptance, feedback, signoffCopy, baseUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com', pollMs:opts.pollMs});
+  const cmds = commands.make({st, L, texter, mailer, now, log, broadcast, rollEnds, assetExists:id=>!!q.asset.get(id), quoteAcceptance, feedback, signoffCopy, baseUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com', pollMs:opts.pollMs});
   const salesLeads=require('./lib/sales-leads').make({st,L,now,broadcast});
   const operationsInbox=require('./lib/operations-inbox').make({st,env,now,broadcast,mailer,salesLeads,reader:opts.inboxReader});operationsInbox.start();
   const outstanding=require('./lib/retail-outstanding').make({st,L,cmds,mailer,now,broadcast});
@@ -484,6 +484,8 @@ function create(opts){
     if(p==='/api/roll-ends/piece'&&req.method==='POST')return send(res,200,rollEnds.createPiece(user,await readJson(req)));
     if(p==='/api/roll-ends/remove'&&req.method==='POST')return send(res,200,rollEnds.removePiece(user,await readJson(req)));
     /* the … menu on a roll end: move it, send it back to the supplier (with the email when collected), or delete it with the management code */
+    /* sold orders waiting for collection or delivery: where the warehouse shelved them */
+    if(p==='/api/shelving'){try{if(req.method==='GET')return send(res,200,shelving.list(user));if(req.method==='POST')return send(res,200,shelving.shelve(user,await readJson(req)));}catch(e){if(e&&e.code==='shelving')return fail(res,e.status||409,'shelving',e.message);throw e;}}
     if(p==='/api/roll-ends/move'&&req.method==='POST')return send(res,200,rollEnds.moveTo(user,await readJson(req)));
     if(p==='/api/roll-ends/send-back'&&req.method==='POST')return send(res,200,rollEnds.sendBack(user,await readJson(req)));
     if(p==='/api/roll-ends/collected'&&req.method==='GET')return send(res,200,rollEnds.collectedEmail(user,url.searchParams.get('code')));
