@@ -3302,7 +3302,7 @@ VIEWS.today = function(){
     const otile=(title,sub,tone,href,fn)=>h('a',{class:'dz-otile '+tone,href:href||'#',onclick:fn?e=>{e.preventDefault();fn();}:null},h('b',{text:title}),h('span',{text:sub}));
     const ownerStrip=owner?h('section',{class:'dz-owner2',id:'ownerTools'},h('h2',{text:'Owner'}),h('div',{class:'dz-ogrid'},
       otile('Overview','Sales and money','r','/owner-overview'),otile('Staff logins','Add people, send set-up','g','/staff-logins'),otile('Backups','Every record, emailed','y','/backups'),otile('Measure approvals','Estimator sign-off','r','/measure-approvals'),
-      otile('Management code','For deleting stock','y',null,managementCodeDialog),otile('Shop password','Shared shop login','r','/shop-password'),otile('Fitter trial','See what fitters see','g','/appointments'),otile('Clear trial jobs','Tidy practice work','r','/clear-trial')),
+      otile('Management code','For deleting stock','y',null,()=>managementCodeDialog()),otile('Shop password','Shared shop login','r','/shop-password'),otile('Fitter trial','See what fitters see','g','/appointments'),otile('Clear trial jobs','Tidy practice work','r','/clear-trial')),
       h('div',{class:'dz-ofoot'},credit,h('label',{},h('input',{type:'checkbox',checked:!!S.ui.showTestJobs,onchange:e=>{S.ui.showTestJobs=e.target.checked;draw();}}),' Show test jobs'))):null;
     const approval=travelApprovalPanel(true);
     /* stock for customers' jobs: what is still to come (not ordered yet first, then late, then by the day it is due) and

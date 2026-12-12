@@ -73,7 +73,7 @@ test('Start screen: stock for customers’ jobs shows what is still to come, wor
  assert.deepEqual(todo,['Stock not in | Mrs Risk, M-RISK | The fitting is on Fri 13 Nov. Check with the supplier, the job may need moved','Send order | Order for Acme | 1 item for Mr Unsent. Not sent to the supplier yet · no email saved']);
  s.find(n=>n.p?.class==='dz-row'&&!walkUp(s,n))[1].p.onclick();assert.deepEqual(s.called.splice(0),['delivery:p5']);
  s.find(n=>n.p?.class==='dz-row'&&!walkUp(s,n))[0].p.onclick();assert.ok(s.has('stockAlarmSec'),'the alarm row opens the full list at its section');assert.ok(s.has('sendOrderSec'));
- const quiet=screen('shop',2);assert.ok(words(quiet.find(n=>n.p?.id==='stockWaiting')[0]).includes('Nothing outstanding. Every job has its stock.'));
+ const quiet=screen('shop',2);assert.equal(quiet.find(n=>n.p?.id==='stockWaiting').length,0,'with nothing to show, no empty lists');assert.ok(words(quiet.find(n=>n.p?.id==='stockPanel')[0]).includes('Nothing outstanding. Every job has its stock.'));
 });
 /* is this row inside the stock panel (rather than the Needs doing list)? */
 function walkUp(s,n){const inside=(root)=>root===n||(root.kids||[]).some(k=>typeof k==='object'&&inside(k));return s.find(x=>x.p?.id==='stockPanel').some(inside);}
