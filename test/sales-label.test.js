@@ -37,7 +37,7 @@ test('the product label: price against RRP, the saving, and three rooms; or the 
  const d=S.read({kind:'product',name:'Sirius',line:'Thick, warm and you can clean it with bleach',details:'Deep frisé carpet with an 18 mm pile.',price:'23.43',rrp:'39.99'});
  assert.equal(d.save,16.56);assert.equal(d.pct,41);assert.deepEqual(d.rooms.map(r=>[r.n,r.rrp,r.ours,r.save]),[['Bedroom',479.88,281.16,198.72],['Living room',799.8,468.6,331.2],['Whole upstairs',1999.5,1171.5,828]]);
  const html=S.render({kind:'product',name:'Sirius',line:'Thick, warm and you can clean it with bleach',details:'Deep frisé carpet with an 18 mm pile.',price:'23.43',rrp:'39.99'});
- for(const want of [/<title>Sales label · Sirius<\/title>/,/Thick, warm and you can clean it with bleach/,/RRP <span class="strike">£39\.99<\/span> per m²/,/£23<span[^>]*>\.43<\/span>/,/You save/,/£16\.56/,/What that saves in your home/,/Save £828\.00/,/size:A5 portrait/,/Print the label/,/Innovation Flooring Direct/])assert.match(html,want);
+ for(const want of [/<title>Sales label · Sirius<\/title>/,/Thick, warm and you can clean it with bleach/,/Was <span class="strike">£39\.99<\/span>/,/INNOVATION|Innovation <span>Flooring Direct/,/class="sash anton">Sale</,/£23<span[^>]*>\.43<\/span>/,/You save/,/£16\.56/,/What that saves in your home/,/Save £828\.00/,/size:A5 portrait/,/Print the label/,/Innovation <span>Flooring Direct/])assert.match(html,want);
  const none=S.render({kind:'product',name:'Riverstone Oak',line:'Waterproof floor',price:'24.99'});assert.match(none,/Our price/);assert.match(none,/What it costs in your home/);assert.match(none,/£499\.80/);assert.doesNotMatch(none,/RRP|You save|Save £/);
  assert.equal(S.read({kind:'product',name:'X',price:20,rrp:15}).rrp,0,'an RRP that is not above the price is left off');
  /* what is typed is only ever text on the label */
@@ -54,7 +54,7 @@ test('the roll end label: the piece, its size, its stock code, its RRP and its p
  const q={kind:'rollend',code:'RE-000012',name:'Sirius',colour:'Linen',len:'2.3',wid:'4',rrp:'367.90',price:'150'},d=S.read(q);
  assert.deepEqual(d,{kind:'rollend',code:'RE-000012',name:'Sirius',colour:'Linen',len:2.3,wid:4,price:150,rrp:367.9,save:217.9,pct:59});
  const html=S.render({...q,rrp:'£367.90'});
- for(const want of [/<title>Roll end label · Sirius<\/title>/,/Roll end/,/Sirius, Linen/,/One piece only\. Take it away today\./,/2\.30 m × 4\.00 m/,/Stock code/,/id="code"[^>]*>RE-000012</,/RRP <span class="strike">£367\.90<\/span>/,/£150<span[^>]*>\.00<\/span>/,/for the whole piece/,/£217\.90/,/59% off/,/Sold as seen/])assert.match(html,want);
+ for(const want of [/<title>Roll end label · Sirius<\/title>/,/Roll end/,/Sirius, Linen/,/One piece only/,/Take it away today\./,/class="sash anton">Roll end</,/2\.30 m × 4\.00 m/,/Stock code/,/id="code"[^>]*>RE-000012</,/Was <span class="strike">£367\.90<\/span>/,/£150<span[^>]*>\.00<\/span>/,/the whole piece/,/£217\.90/,/59% off/,/Sold as seen/])assert.match(html,want);
  assert.doesNotMatch(html,/square metre|m²|9\.20/,'a roll end is sold by the piece: its size is enough');
  /* every roll end label carries the code of a piece on the stock list */
  assert.throws(()=>S.read({...q,code:''}),e=>e.code==='sales_label'&&/stock code/.test(e.message));assert.throws(()=>S.read({...q,code:'SIRIUS'}),e=>e.code==='sales_label');

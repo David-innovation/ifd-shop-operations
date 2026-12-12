@@ -63,7 +63,7 @@ const OUT = process.argv[2] || process.env.SHOTS || '';
   if (OUT) await modal.locator('.dlg').screenshot({path:path.join(OUT, '5-roll-end-on-stock.png')});
   label = await popup(() => modal.getByRole('link', {name:'Print the label', exact:true}).click());
   t = await label.locator('#label').innerText();
-  for (const want of [/ROLL END/i, /SIRIUS, LINEN/i, /One piece only\. Take it away today\./, /2\.30 M × 4\.00 M/i, /Stock code\s+RE-000001/i, /RRP £367\.90/, /Now\s+£150\s*\.00\s+for the whole piece/i, /You save\s+£217\.90\s+59% off/i, /Sold as seen/]) assert.match(t, want);
+  for (const want of [/ROLL END/i, /SIRIUS, LINEN/i, /One piece only/i, /Take it away today\./, /2\.30 M × 4\.00 M/i, /Stock code\s+RE-000001/i, /Was £367\.90/, /£150\s*\.00\s+the whole piece/i, /You save\s+£217\.90\s+59% off/i, /Sold as seen/]) assert.match(t, want);
   assert.doesNotMatch(t, /square metre|m²|9\.20/i, 'a roll end label gives the size, not square metres');
   { const box = await label.locator('#label').boundingBox(), code = await label.locator('#code').boundingBox(), size = await label.locator('#size').boundingBox(); assert.ok(size.x + size.width < code.x, 'the size and the code do not run into each other'); assert.ok(code.x + code.width <= box.x + box.width, 'the code is inside the label'); }
   if (OUT) await label.locator('#label').screenshot({path:path.join(OUT, '3-roll-end-label.png')});
@@ -130,7 +130,7 @@ const OUT = process.argv[2] || process.env.SHOTS || '';
   /* 7. with an RRP on file, as Sirius has in the real price list, the label shows the saving and the room examples */
   const q = o => base + '/sales-label?' + Object.entries(o).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
   const plain = await ctx.newPage(); await plain.goto(q({kind:'product', name:'Sirius', line:'Thick, warm and you can clean it with bleach', details:'Deep frisé carpet with an 18 mm pile. 20 year stain and wear warranty. 12 colours, 3, 4 and 5 m wide.', price:23.43, rrp:39.99})); await plain.evaluate(() => document.fonts.ready); t = await plain.locator('#label').innerText();
-  for (const want of [/RRP £39\.99 per m²/, /£23\s*\.43/, /You save\s+£16\.56\s+a square metre/i, /What that saves in your home/, /Bedroom\s+3 m × 4 m\s+RRP £479\.88\s+£281\.16\s+SAVE £198\.72/i, /Whole upstairs\s+50 m²\s+RRP £1,999\.50\s+£1,171\.50\s+SAVE £828\.00/i]) assert.match(t, want);
+  for (const want of [/Was £39\.99/, /£23\s*\.43/, /You save\s+£16\.56\s+every square metre/i, /41% off/i, /What that saves in your home/, /Bedroom\s+3 m × 4 m\s+£281\.16\s+SAVE £198\.72/i, /Whole upstairs\s+50 m²\s+£1,171\.50\s+SAVE £828\.00/i]) assert.match(t, want);
   if (OUT) await plain.locator('#label').screenshot({path:path.join(OUT, '2-sales-label.png')});
   /* a roll end label cannot be made from a typed address: only from a piece on the stock list */
   assert.equal((await plain.request.get(base + '/sales-label?kind=rollend&name=X&len=2&wid=4&rrp=30&price=20')).status(), 404);
