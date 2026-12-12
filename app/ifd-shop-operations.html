@@ -2215,7 +2215,7 @@ window.IFDLogic = (function(){
   function toArrange(job){ return preOf(job).filter(function(v){ return v.status === 'booked' && !validISO(v.date); }); }
   function hslWhy(hc, who, date){ return who + ' already has a hall, stairs and landing on ' + fmtDay(date) + ' (' + hc.others[0].name + '). The limit is ' + hc.limit + ' a day.'; }
   /* a job the fitter could not do and has handed back to the shop from site */
-  var BACK_REASONS = {nobody:'Nobody in or no access', floor:'Floor not ready', goods:'Wrong, short or damaged goods', sizes:'Sizes are wrong', customer:'Customer changed their mind', other:'Something else'};
+  var BACK_REASONS = {short:'Short on materials', nobody:'Nobody in or no access', floor:'Floor not ready', goods:'Wrong, short or damaged goods', sizes:'Sizes are wrong', customer:'Customer changed their mind', other:'Something else'};
   function backsOf(job){
     var o = (job && job.backs) || {};
     return Object.keys(o).map(function(k){ return Object.assign({k:k}, o[k]); }).sort(function(a, b){ return String(a.at).localeCompare(String(b.at)); });
@@ -7214,6 +7214,15 @@ function backDoneDialog(job, b){
   fitters.forEach(f => fitSel.append(h('option', {value:f, text:f, selected:f === job.fitter})));
   const date = h('input', {class:'in', id:'backDate', type:'date', value:''});
   const none = h('input', {type:'checkbox', id:'backNoDate'});
+  /* short on materials: why (for the shop's records only), and whether the stock is here or when it arrives */
+  const short = b.reason === 'short', SHORT_WHY = {came:'Came in short from the supplier', cut:'Cut short', more:'More needed than was measured', other:'Something else'};
+  const shortWhy = h('select', {class:'in', id:'shortWhy'}, h('option', {value:'', text:'Choose why'}), Object.keys(SHORT_WHY).map(k => h('option', {value:k, text:SHORT_WHY[k]})));
+  let stock = ''; const arrives = h('input', {class:'in', id:'shortArrives', type:'date', min:L.todayISO()});
+  const stockSeg = h('div', {class:'seg', id:'shortStock'}), arriveRow = field('When does it arrive?', arrives);
+  function drawStock(){ stockSeg.replaceChildren(...[['in', 'In stock now'], ['ordered', 'Ordered'], ['no', 'Not ordered yet']].map(x => h('button', {type:'button', class:stock === x[0] ? 'on' : '', onclick:() => { stock = x[0]; drawStock(); }}, x[1]))); arriveRow.hidden = stock !== 'ordered'; }
+  drawStock();
+  const shortBox = short ? h('div', {class:'sec', id:'shortBox'}, h('h3', {text:'The materials'}), field('Why was it short? (shop records only)', shortWhy), h('div', {class:'fld'}, h('span', {text:'Is the stock here?'}), stockSeg), arriveRow,
+    h('p', {class:'small muted', text:'The customer is sent an apology with the new day. They are never told why.'})) : null;
   const strip = dayStrip(date, {install:true, hsl:() => L.hasHSL(job), skipJob:job.id, person:() => fitSel.value, post:() => job.type === 'Collection' ? '' : c.postcode});
   const slotSeg = h('div', {class:'seg sm'}), free = h('div', {class:'guide tight'}), when = h('div', {class:'sec'});
   function draw(){
@@ -7230,10 +7239,17 @@ function backDoneDialog(job, b){
   const go = btn('Save', async () => {
     const text = what.value.trim(), cur = S.jobs.get(job.id) || job, f = fitSel.value, d = none.checked ? '' : date.value;
     if (!text){ s.say('Say what was done about it.', true); return; }
+    if (short){
+      if (!shortWhy.value){ s.say('Say why it was short.', true); return; }
+      if (!stock){ s.say('Say whether the stock is here.', true); return; }
+      if (stock === 'no'){ s.say('Order the materials first, then rebook. The return visit cannot go in before the stock is coming.', true); return; }
+      if (stock === 'ordered' && !L.validISO(arrives.value)){ s.say('Put in the day the materials arrive.', true); return; }
+      if (stock === 'ordered' && d && d < arrives.value){ s.say('The new day is before the materials arrive on ' + L.fmtDay(arrives.value) + '. Pick that day or later.', true); return; }
+    }
     if (!none.checked && !L.validISO(d)){ s.say('Tap the new day in the diary, or tick that there is no new date yet.', true); return; }
     if (d && offMsg(f, d)){ s.say(offMsg(f, d), true); return; }
     if (d && hslMsg(cur, f, d)){ s.say(hslMsg(cur, f, d), true); return; }
-    const p = {backs:{}, fitter:f, date:d, slot:slot}; p.backs[b.k] = {on:false, doneAt:nowISO(), doneBy:S.me.id || '', doneNote:text};
+    const p = {backs:{}, fitter:f, date:d, slot:slot}; p.backs[b.k] = Object.assign({on:false, doneAt:nowISO(), doneBy:S.me.id || '', doneNote:text}, short ? {shortWhy:shortWhy.value, stock:stock, arrives:stock === 'ordered' ? arrives.value : ''} : {});
     const after = Object.assign({}, cur, {fitter:f, date:d, backs:Object.assign({}, cur.backs)}); after.backs[b.k] = Object.assign({}, after.backs[b.k], {on:false});
     const can = d ? L.canConfirmDiary(after, S.off, dayCtx()) : {ok:false, why:[]};
     p.diary = !!(d && can.ok);
@@ -7242,18 +7258,19 @@ function backDoneDialog(job, b){
     go.disabled = true;
     try {
       const note = 'Sent-back job dealt with: ' + text + '. ' + (d ? (p.diary ? 'Rebooked for ' : 'Pencilled in for ') + where : 'No new date yet');
-      if (d && L.validISO(cur.date) && d !== cur.date){ const full = mergePatch(p, movePatch({asked:'shop', reason:'Sent back by the fitter. ' + text, byName:myName() || S.me.name || 'Shop'}, {kind:'move', what:cur.type || 'Fitting', from:cur.date, to:d, fromWho:cur.fitter || '', toWho:f || ''})); Object.assign(full.log, logEntry(note)); await patchJob(job.id, full); }
+      if (d && L.validISO(cur.date) && d !== cur.date){ const full = mergePatch(p, movePatch({asked:'shop', reason:'Sent back by the fitter. ' + text, byName:myName() || S.me.name || 'Shop'}, {kind:'move', what:cur.type || 'Fitting', from:cur.date, to:d, fromWho:cur.fitter || '', toWho:f || '', short:short})); Object.assign(full.log, logEntry(note + (short ? '. Short on materials: ' + SHORT_WHY[shortWhy.value] + '. ' + (stock === 'in' ? 'Stock in now.' : 'Arriving ' + L.fmtDay(arrives.value) + '.') : ''))); await patchJob(job.id, full); }
       else await patchJob(job.id, p, note);
       closeModal();
       toast(p.diary ? 'Rebooked for ' + where + (slotGiver() ? '. Ring the customer with the arrival time.' : '. The fitter texts the customer their time slot.') : d ? 'Pencilled in for ' + where + '. Not confirmed yet: ' + can.why.join(' ') : 'Dealt with. No new date yet, so it is not in the diary.', !!d && !p.diary);
     } catch (e){ go.disabled = false; dbFail(e); }
   }, 'pri');
-  add(when, [field('Fitter', fitSel), strip.node, field('Time of day', slotSeg), free]);
+  add(when, [field('Fitter', fitSel), strip.node, short ? null : field('Time of day', slotSeg), free]);   /* a short job's return: the fitter gives the time */
+  if (short){ slot = ''; arrives.addEventListener('change', () => { if (L.validISO(arrives.value)){ if (date.value && date.value < arrives.value){ date.value = ''; } strip.show(arrives.value); draw(); } }); }
   draw();
   openModal(dlg('Deal with it and rebook', h('div', {class:'sec'},
     h('p', {}, h('b', {text:L.backReason(b) + '. '}), b.note || ''),
     h('p', {class:'small muted', text:'Sent back by ' + (b.fitter || 'the fitter') + ' ' + whenText(b.at) + (L.validISO(b.date) ? '. It was booked for ' + L.fmtDay(b.date) + (b.slot ? ' ' + b.slot : '') : '') + '.'}),
-    field('What was done about it', what),
+    field('What was done about it', what), shortBox,
     h('h3', {text:'The new day'}), when,
     h('label', {class:'tick'}, none, 'No new date yet, it is waiting on something'),
     h('p', {class:'small muted', text:'Saving puts the job in the diary on the new day, as long as its stock and checks are still in order. The items, the price and the Shopify reservation are not changed.'}), s.box),
