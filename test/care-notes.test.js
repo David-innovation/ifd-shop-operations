@@ -38,3 +38,16 @@ test('the quote, booking confirmation and reminder carry the notes', () => {
   const html = R.html(body); assert.match(html, /Your screed/); assert.match(html, /lighter colour/);
   assert.doesNotMatch(R.text(j), /Your screed|Your skirting/);
 });
+
+test('stair runner jobs explain the two visits in the quote, confirmation, reminder and quote email', () => {
+  const j = job({rooms:{r1:{n:1, name:'Stairs', len:1, wid:1, area:1, spec:{fitting:true, floor:'carpet', runner:true}}}, quotes:{q1:{n:1, at:'2026-12-01T09:00:00.000Z', lines:[{key:'fit', label:'Fitting', price:100}]}}});
+  assert.match(L.RUNNER_NOTE, /two visits/); assert.match(L.RUNNER_NOTE, /our own workshop/); assert.doesNotMatch(L.RUNNER_NOTE, /—|\d+ days/);
+  assert.deepStrictEqual(plain(L.careNotes(j)).map(n => n.title), ['Your stair runner']);
+  const q = L.quoteOf(j);
+  assert.ok(L.quoteMessage(j, q, SHOP).includes('Your stair runner\n' + L.RUNNER_NOTE));
+  assert.ok(L.confirmMessage(j, SHOP).includes('Your stair runner\n' + L.RUNNER_NOTE));
+  assert.ok(R.text(j, plain(L.careNotes(j))).includes('Your stair runner\n' + L.RUNNER_NOTE));
+  const html = require('../lib/quote-email').html({job:j, q, L});
+  assert.strictEqual(html.split('Your stair runner').length - 1, 1);
+  assert.deepStrictEqual(plain(L.careNotes(job())).map(n => n.title).includes('Your stair runner'), false);
+});
