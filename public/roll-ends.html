@@ -16,7 +16,7 @@ function menu(r,card){const wrap=node('div','');wrap.className='why';const more=
  const field=(label,el)=>{const l=node('label',label);l.append(el);return l;},input=(ph,type)=>{const x=document.createElement('input');x.placeholder=ph||'';if(type)x.type=type;return x;};
  const first=[];
  if(r.status==='stock'){
-  first.push(act('Move it',()=>{const bay=input('For example W4-01, shop floor, warehouse');const l=document.createElement('datalist');l.id='bays-'+r.code;bays.forEach(b=>{const o=document.createElement('option');o.value=b;l.append(o);});bay.setAttribute('list',l.id);
+  first.push(act('Move it',()=>{const bay=input('For example W4-01, shop floor, warehouse');const l=document.createElement('datalist');l.id='bays-'+r.code;['Warehouse 1','Warehouse 2','Shop floor'].concat(bays).forEach(b=>{const o=document.createElement('option');o.value=b;l.append(o);});bay.setAttribute('list',l.id);
    return [field('Where is it going?',bay),l,go('Move '+r.code,'/move',()=>({code:r.code,bay:bay.value}),x=>r.code+' moved to '+x.bay+'.')];}));
   first.push(act('Send back to supplier (faulty)',()=>{const sup=document.createElement('select');sup.append(new Option('Choose the supplier',''));suppliers.forEach(c=>sup.append(new Option(c.name+(c.email?'':' (no email on file)'),c.name)));
    const fault=input('What is wrong with it');const want=document.createElement('select');want.append(new Option('Refund','refund'),new Option('Replacement','replacement'));

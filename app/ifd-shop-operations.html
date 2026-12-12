@@ -2728,7 +2728,7 @@ function startDb(){
   db.collection('tasks').onSnapshot(snap => { S.tasks = snap.docs.map(d => Object.assign({id:d.id}, d.data())); onData(); }, quiet);
   db.doc('settings/main').onSnapshot(snap => {
     const d = snap.exists ? snap.data() : {};
-    S.fitters = Array.isArray(d.fitters) ? d.fitters.slice() : []; S.bays = Array.isArray(d.bays) ? d.bays.slice() : [];
+    S.fitters = Array.isArray(d.fitters) ? d.fitters.slice() : []; S.bays = Array.isArray(d.bays) ? d.bays.slice() : []; S.places = Array.isArray(d.places) && d.places.length ? d.places.slice() : PLACES;
     S.estimators = Array.isArray(d.estimators) ? d.estimators.slice() : [];
     S.areas = Array.isArray(d.areas) ? d.areas.filter(a => a && a.name && Array.isArray(a.codes)) : [];
     S.limits = d.limits && typeof d.limits === 'object' ? d.limits : {};
@@ -3583,7 +3583,33 @@ async function freshVariant(id){
 function variantTitle(p, v){ return p.title + (v.title && v.title !== 'Default Title' ? ' · ' + v.title : ''); }
 
 /* ---------- Stock ---------- */
-function setHomeBay(num, bay){ return S.cap.db.doc('bays/' + num).set({bay:bay, at:nowISO(), by:S.me.id || ''}); }
+function setHomeBay(num, bay){ const cur = S.homeBays.get(num) || {}; return S.cap.db.doc('bays/' + num).set(Object.assign({}, cur, {bay:bay, at:nowISO(), by:S.me.id || ''})); }
+/* ---------- where stock is: two warehouses and the shop floor ----------
+   Every product and roll can be moved. Staff say where it is now (the place, and a bay if it has one) and the move is
+   kept with who did it and when, so the owner always knows where everything is. */
+const PLACES = ['Warehouse 1', 'Warehouse 2', 'Shop floor'];
+function placeText(rec){ rec = rec || {}; return [rec.place, rec.bay].filter(Boolean).join(', '); }
+function moveStockDialog(p, v){
+  if (!needDb()) return;
+  const num = L.gidNum(v.id), cur = S.homeBays.get(num) || {}, places = S.places || PLACES, s = sayer();
+  const place = h('select', {class:'in', id:'movePlace'}, h('option', {value:'', text:'Choose where it is now'}), places.map(x => h('option', {value:x, text:x, selected:x === cur.place})));
+  const bay = bayPicker('moveBay', cur.bay || '', 'No bay'), moves = (cur.moves || []).slice(-5).reverse();
+  openModal(dlg('Move stock', h('div', {class:'sec', id:'moveStockForm'}, h('p', {}, h('b', {text:variantTitle(p, v)})),
+    h('p', {id:'moveNow', text:'Now: ' + (placeText(cur) || (v.rollLocation && v.rollLocation.value) || 'not recorded yet')}),
+    field('Where is it going?', place), field('Bay (if it has one)', bay),
+    moves.length ? h('div', {id:'moveHistory'}, h('h4', {text:'Last moves'}), moves.map(m => h('p', {class:'small', text:whenText(m.at) + ': ' + (m.from || 'not recorded') + ' to ' + m.to + ', by ' + (m.byName || 'staff')}))) : null, s.box),
+    [btn('Cancel', closeModal), btn('Move it', async () => {
+      const to = {place:place.value, bay:String(bay.value || '').trim().toUpperCase()};
+      if (!to.place){ s.say('Choose where it is going.', true); return; }
+      const toText = placeText(to), fromText = placeText(cur);
+      if (toText === fromText){ closeModal(); return; }
+      try {
+        await S.cap.db.doc('bays/' + num).set({place:to.place, bay:to.bay, at:nowISO(), by:S.me.id || '', moves:(cur.moves || []).concat([{at:nowISO(), by:S.me.id || '', byName:S.me.name || '', from:fromText, to:toText}]).slice(-50)});
+        logDay(variantTitle(p, v) + ' moved from ' + (fromText || 'not recorded') + ' to ' + toText);
+        openModal(dlg('Moved', h('div', {class:'sec', id:'moveDone'}, h('p', {}, h('b', {text:'Moved. '}), variantTitle(p, v) + ' is now in ' + toText + '.')), [btn('Close', closeModal, 'pri')]));
+      } catch (e){ s.say(explain(e, true), true); }
+    }, 'pri')]));
+}
 function bayDialog(p, v){
   if (!needDb()) return;
   const num = L.gidNum(v.id), cur = (S.homeBays.get(num) || {}).bay || '';
@@ -3635,7 +3661,7 @@ function countDialog(p, v){
 }
 function stockCard(p, v){
   const fig = L.levelFigures(v), roll = L.isRoll(v, p), unit = L.unitFor(v, p), num = L.gidNum(v.id);
-  const m = L.shelfMaths(v.id, jobsArr()), home = (S.homeBays.get(num) || {}).bay || '';
+  const m = L.shelfMaths(v.id, jobsArr()), home = placeText(S.homeBays.get(num));
   const held = m.heldWeb + m.heldSupplier, expected = L.expectedOnShelf(fig.total.on_hand, m);
   const figs = h('div', {class:'figs'});
   const fig1 = (n, label, low) => h('div', {class:'fig' + (low ? ' low' : '')}, h('b', {class:'num', text:unit === 'm' ? (n / 10).toFixed(1) : String(n)}), h('small', {text:label}));
@@ -3652,16 +3678,16 @@ function stockCard(p, v){
     if (v.rollStatus && v.rollStatus.value) tags.append(chip(v.rollStatus.value, v.rollStatus.value === 'Available' ? 'ok' : 'info'));
     if (home || (v.rollLocation && v.rollLocation.value)) tags.append(bayTag(home || v.rollLocation.value));
   } else {
-    tags.append(home ? bayTag(home) : chip('No bay set', 'warn'));
+    tags.append(home ? bayTag(home) : chip('Where it is not recorded', 'warn'));
     tags.append(chip(unit === 'packs' ? 'Sold by the pack' : 'Sold singly'));
   }
   if (fig.per.length > 1) fig.per.forEach(x => tags.append(chip(x.name + ': ' + (unit === 'm' ? (x.available / 10).toFixed(1) + ' m' : x.available))));
   const linked=jobsArr().flatMap(j=>L.linesOf(j).filter(l=>l.variantId===v.id&&!l.released&&j.status!=='cancelled').map(l=>({j,l})));
   const forJobs=linked.length?h('div',{class:'sec'},h('h4',{text:'Customer allocations'}),...linked.map(({j,l})=>h('div',{class:'row static stock-accent'},h('div',{class:'grow'},btn((j.customer?.name||'Customer')+' · '+(j.ref||j.id),()=>{closeModal();openSheet(j.id);},'sm'),h('p',{text:(unit==='m'?(Number(l.qty)/10).toFixed(2)+' × '+Number(l.w||catalogueRollWidth(p,v)).toFixed(2)+'m':L.fmtQty(l.qty,unit))+' · '+(j.date?'Fitting '+L.fmtDay(j.date)+' '+j.date.slice(0,4):'Fitting date to arrange')}),h('p',{class:'small',text:l.hold==='supplier'?'Pre-sold — awaiting delivery':l.picked?'Cut by '+(l.cutBy||'warehouse')+' · stored '+(l.bay||'bay to confirm'):'Reserved — waiting to cut'}))))):null;
   let actions;
-  if (!fig.tracked) actions = h('div', {class:'bar'}, chip('Shopify is not tracking stock for this', 'warn'), adminLink('products', p.id, 'Open in Shopify'), roll ? null : btn('Set bay', () => bayDialog(p, v), 'sm'));
-  else if (roll) actions = h('div',{class:'bar'},h('a',{class:'btn sm',href:'/goods-in',text:'Receive delivery'}),h('a',{class:'btn sm',href:'/roll-ends?variant='+encodeURIComponent(v.id),text:'Mark as roll end'}),h('a',{class:'btn sm',href:'/roll-ends',text:'Find roll-end code'}));
-  else actions = h('div', {class:'bar'}, btn('Receive', () => receiveDialog(p, v), 'sm'), btn('Count', () => countDialog(p, v), 'sm'), btn('Set bay', () => bayDialog(p, v), 'sm'));
+  if (!fig.tracked) actions = h('div', {class:'bar'}, chip('Shopify is not tracking stock for this', 'warn'), adminLink('products', p.id, 'Open in Shopify'), btn('Move', () => moveStockDialog(p, v), 'sm'));
+  else if (roll) actions = h('div',{class:'bar'},btn('Move', () => moveStockDialog(p, v), 'sm'),h('a',{class:'btn sm',href:'/goods-in',text:'Receive delivery'}),h('a',{class:'btn sm',href:'/roll-ends?variant='+encodeURIComponent(v.id),text:'Mark as roll end'}),h('a',{class:'btn sm',href:'/roll-ends',text:'Find roll-end code'}));
+  else actions = h('div', {class:'bar'}, btn('Receive', () => receiveDialog(p, v), 'sm'), btn('Count', () => countDialog(p, v), 'sm'), btn('Move', () => moveStockDialog(p, v), 'sm'));
   return h('div', {class:'stk'}, h('div', {class:'stk-top'}, h('div', {class:'grow'}, h('h3', {text:variantTitle(p,v).replace(/\s*[·—-]?\s*per\s*10\s*cm\b/ig,'')}), tags), figs), forJobs, actions);
 }
 function stockIncomingRows(deliveries,term,variantIds=[]){
