@@ -1050,12 +1050,12 @@ window.IFDLogic = (function(){
 
      JOINS. A room wider than every roll the carpet comes in, both ways round, is joined, and only then. The main piece
      is the full width of the roll. The rest is a side strip cut off the same roll with the pile running the same way
-     as the main piece: the strip is never turned to save carpet. The strip can go in as one piece or as two pieces end
-     to end, whichever takes less off the roll. Three pieces is a last resort and is only planned when a person asks for
+     as the main piece: the strip is never turned to save carpet. ONE PIECE ALWAYS COMES FIRST. The strip is only split
+     into two pieces end to end when keeping it whole would take at least half a metre more off the roll. Three pieces is a last resort and is only planned when a person asks for
      it (joinPieces: 3); more than three is never planned. Every seam has 10 cm added for trimming, and a strip is never
      cut narrower than 30 cm, because a sliver will not hold a seam. A strip is only split when every piece is at
      least 1 m long: a short strip goes in whole. */
-  var CUT_EXTRA = 0.10, ROLLS = [4, 5], JOIN_EXTRA = 0.10, JOIN_AUTO = 2, JOIN_MAX = 3, JOIN_MIN_W = 0.30, JOIN_MIN_L = 1;
+  var CUT_EXTRA = 0.10, ROLLS = [4, 5], JOIN_EXTRA = 0.10, JOIN_AUTO = 2, JOIN_MAX = 3, JOIN_MIN_W = 0.30, JOIN_MIN_L = 1, JOIN_SPLIT_SAVES = 0.5;
   function ceil10(n){ return Math.ceil(n * 10 - 1e-6) / 10; }
   function carpetPlan(len, wid, o){
     var a = num(len), b = num(wid); if (!a || !b) return null;
@@ -1078,6 +1078,8 @@ window.IFDLogic = (function(){
         if (rem > 0.004){ fillW = Math.max(JOIN_MIN_W, Math.ceil((rem + JOIN_EXTRA) * 100 - 1e-6) / 100); if (fillW > roll + 1e-9){ drops += 1; fillW = 0; } }
         if (!fillW) ways.push({pieces:0, pieceLen:0, fillCut:0, perRow:0});
         else for (var k = 1; k <= most; k++){ var each = ceil10((along + extra + (k - 1) * JOIN_EXTRA) / k); if (k > 1 && each < JOIN_MIN_L - 1e-9) break; var perRow = Math.max(1, Math.floor(roll / fillW + 1e-9)); ways.push({pieces:k, pieceLen:each, fillCut:Math.round(Math.ceil(k / perRow) * each * 10) / 10, perRow:Math.min(k, perRow)}); }
+        /* one piece first: more pieces only when that saves at least half a metre of roll */
+        var kept = ways[0]; ways.forEach(function(f){ if (f.pieces > kept.pieces && kept.fillCut - f.fillCut >= JOIN_SPLIT_SAVES - 1e-9) kept = f; }); ways = [kept];
         ways.forEach(function(f){
           var cut = Math.round((drops * mainCut + f.fillCut) * 10) / 10;
           var c = {rollW:roll, across:across, along:along, runs:runs, cut:cut, units:Math.round(cut * 10), sq:round2(cut * roll), spare:0,

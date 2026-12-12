@@ -34,6 +34,23 @@ test('wider than the roll both ways: a full-width main piece and a side strip, t
  /* joins can be switched off for a caller that wants the old answer */
  assert.equal(L.carpetPlan(5,4.6,{widths:[4],join:false}).fits,false);
 });
+test('one piece always comes first: a whole strip down the side of two rooms beats two pieces at the same carpet',()=>{
+ const rooms=[{id:'lounge',name:'Lounge',width:4.7,length:5.1,source:'lounge',fixed:true},{id:'bed',name:'Bedroom 1',width:3.1,length:3.5,source:'bed'},{id:'bed2',name:'Bedroom 2',width:2.7,length:3.3,source:'bed2'}];
+ const r=E.plan({...spec,pieces:rooms});assert.equal(r.blocked,undefined);noOverlap(r);
+ assert.equal(r.joins[0].strip.pieces,1,'the strip stays in one piece');assert.equal(r.area,47.6,'and takes no more carpet than two pieces would: 11.90 m off the roll');
+ const cut=r.bins.find(b=>b.pieces.some(p=>p.join&&p.join.role==='strip')),strip=cut.pieces.find(p=>p.join&&p.join.role==='strip');
+ assert.equal(cut.together,true);assert.equal(cut.l,680,'both bedrooms come off as one length');assert.equal(cut.pieces.map(p=>p.name).sort().join(' | '),'Bedroom 1 | Bedroom 2 | Lounge join strip');
+ assert.equal(strip.w,84);assert.equal(strip.l,510);assert.equal(strip.pile,'down');assert.ok(!strip.turned);assert.equal(r.pieceCount,4);assert.equal(r.bins.map(b=>b.id).join(','),'CUT 1,CUT 2');
+ assert.match(r.joinNotes,/plus a join strip 0\.84 m wide in one piece/);assert.match(r.joinNotes,/comes off in one piece before those rooms are cut apart/);
+ const html=require('../lib/cutting-print').render({ref:'M-TEST',rooms:{lounge:{name:'Lounge'},bed:{name:'Bedroom 1'},bed2:{name:'Bedroom 2'}},customer:{name:'ZZ'},cuttingApproval:{plan:r,at:'2026-12-12T10:00:00Z',byName:'Test',signature:r.signature}});
+ assert.match(html,/Keep this length whole until the join strip is off\./);
+ /* on its own the same lounge is split: one piece would take 2.5 m more off the roll */
+ const alone=E.plan({...spec,pieces:[rooms[0]]});assert.equal(alone.joins[0].strip.pieces,2);assert.equal(alone.area,30.8);
+ /* beside one bedroom that is too short, the roll is run on rather than the strip being cut in two */
+ const one=E.plan({...spec,pieces:[rooms[0],{id:'b',name:'Bedroom',width:3.0,length:4.0,source:'b'}]});noOverlap(one);assert.equal(one.joins[0].strip.pieces,1);assert.equal(one.area,40.8);
+ /* the room-by-room rule keeps one piece too unless two saves half a metre of roll */
+ assert.equal(L.carpetPlan(5,6.4,{widths:[4],dir:'len'}).best.join.pieces,1);assert.equal(L.carpetPlan(5,4.6,{widths:[4],dir:'len'}).best.join.pieces,2);
+});
 test('three pieces is a last resort: never planned unless a person allows it, and never more than three',()=>{
  const two=L.carpetPlan(7,4.6,{widths:[4],dir:'len'});assert.equal(two.best.join.pieces,2);
  const three=L.carpetPlan(7,4.6,{widths:[4],dir:'len',joinPieces:3});assert.equal(three.best.join.pieces,3);assert.ok(three.best.sq<two.best.sq);assert.match(L.joinCuts(three.best)[1].note,/Three pieces: last resort, agreed by the shop/);
