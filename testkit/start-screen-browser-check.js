@@ -67,14 +67,14 @@ const { chromium } = require(process.env.PLAYWRIGHT || '/opt/npm-tools/node_modu
   await page.getByRole('button', {name:/^Find stock/}).click(); await page.waitForFunction(() => location.hash === '#stock');
   assert.equal(await shown(page, '#quickStockTop,#newMeasureTop,#newSaleTop'), 3, 'the top bar buttons are back on every other page');
   await page.evaluate(() => { location.hash = '#today'; }); await page.getByRole('heading', {name:'What do you need?', exact:true}).waitFor();
-  assert.match(await page.locator('.dz-owner').innerText(), /OWNER[\s\S]*Overview[\s\S]*Backups[\s\S]*Shop password[\s\S]*Show test jobs/i);
+  assert.match(await page.locator('#ownerTools').innerText(), /OWNER[\s\S]*Overview[\s\S]*Backups[\s\S]*Shop password[\s\S]*Show test jobs/i);
 
   /* ----- shop staff ----- */
   const staff = await signIn('07700900003');
   /* stock for customers' jobs is on the start screen for the shop as well as the owner; nothing is on order here */
-  await staff.waitForSelector('#stockPanel'); assert.match((await staff.locator('#stockPanel').innerText()).replace(/\s*\n\s*/g, ' | '), /^stock for customers’ jobs \| open deliveries \| still to come · 0 \| Nothing outstanding\. Every job has its stock\. \| arrived in the last week · 0 \| Nothing booked in for a customer this week\.$/i);
+  await staff.waitForSelector('#stockPanel'); assert.match((await staff.locator('#stockPanel').innerText()).replace(/\s*\n\s*/g, ' | '), /^stock for customers’ jobs \| 0 \| still to come \| 0 \| arrived this week \| open deliveries \| Nothing outstanding\. Every job has its stock\.$/i);
   assert.deepEqual(await staff.locator('.dz-tile b').allTextContents(), ['New quote', 'Book a measure', 'Find stock', 'Find a customer']);
-  assert.equal(await staff.locator('.dz-owner').count(), 0, 'the owner’s strip is only the owner’s');
+  assert.equal(await staff.locator('#ownerTools').count(), 0, 'the owner’s strip is only the owner’s');
   assert.equal(await shown(staff, '#shopSlotEscalation'), 0, 'no time slot banner for the shop');
   assert.doesNotMatch(await staff.locator('.dz-todo').innerText(), /time slot/i);
   await staff.getByRole('button', {name:/^Show all \d+$/}).click(); await staff.locator('#workList').waitFor();

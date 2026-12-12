@@ -332,3 +332,32 @@
  @media(max-width:1100px){.ft-board .ft-stock-cols{grid-template-columns:minmax(0,1fr)}}
  @media(max-width:700px){.ft-board .ft-stock{margin-left:12px;margin-right:12px;padding:16px 14px}}
 }
+
+/* Start screen, lower half (David's tiles, 12 Dec 2026): the stock for jobs as two big numbers, and the owner's tools
+   as tiles that say what each one is for. Dark, to match the top of the screen. */
+@media screen{
+ .ft-board .ft-stock{background:#20242d;color:#fff;border-radius:16px;border-top:4px solid #14a38b;padding:16px 18px}
+ .ft-board .ft-stock h2{color:#fff}
+ .ft-board .ft-stock h3{color:#9aa0ad}
+ .ft-board .ft-nums{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+ .ft-board .ft-num{background:#171a21;border-radius:12px;padding:12px 14px}
+ .ft-board .ft-num b{display:block;font:700 34px/1.05 Poppins,Inter,sans-serif;color:#fff}
+ .ft-board .ft-num.on b{color:#FFD400}
+ .ft-board .ft-num span{font-size:13px;color:#9aa0ad}
+ .ft-board .ft-stock .btn.ft-open{margin:0 0 4px;background:#DA181C;border-color:#DA181C;color:#fff}
+ .ft-board .ft-stock .ft-allgood{margin:10px 0 0;color:#9aa0ad;font-size:13px}
+ .ft-board .ft-stock .dz-row{background:#171a21;color:#fff;border-color:#2c313c}
+ .ft-board .ft-stock .dz-row small,.ft-board .ft-stock .tc-none{color:#9aa0ad;border-color:#2c313c}
+ .ft-board .dz-owner2{margin:16px 22px 0;padding:16px 18px;background:#20242d;border-radius:16px;color:#fff}
+ .ft-board .dz-owner2 h2{font:400 24px/1 Anton,Impact,sans-serif;text-transform:uppercase;margin:0 0 12px;color:#fff}
+ .ft-board .dz-ogrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+ .ft-board .dz-otile{display:block;background:#171a21;border-radius:12px;padding:12px 14px;border-left:4px solid #DA181C;text-decoration:none;color:#fff;min-height:74px}
+ .ft-board .dz-otile.y{border-left-color:#FFD400}.ft-board .dz-otile.g{border-left-color:#14a38b}
+ .ft-board .dz-otile b{display:block;font:700 15px/1.25 Poppins,Inter,sans-serif;margin-bottom:4px}
+ .ft-board .dz-otile span{font-size:12.5px;color:#9aa0ad}
+ .ft-board .dz-otile:hover,.ft-board .dz-otile:focus-visible{background:#262b36;outline:2px solid #DA181C;outline-offset:1px}
+ .ft-board .dz-ofoot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;font-size:13px;color:#9aa0ad}
+ .ft-board .dz-ofoot label{display:flex;align-items:center;gap:6px}
+ @media(max-width:900px){.ft-board .dz-ogrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @media(max-width:700px){.ft-board .ft-stock,.ft-board .dz-owner2{margin-left:12px;margin-right:12px}}
+}
