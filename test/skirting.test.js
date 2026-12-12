@@ -7,7 +7,7 @@ test('skirting estimator request flows to quote, fitter details and email withou
  const deps={st:app.store,L:app.rules,user,now:Date.now},M=require('../lib/skirting-practice'),r=M.create(deps),j=app.store.getDoc('jobs/'+r.id).data,q=j.quotes.skirting;
  assert.equal(j.rooms.bed1.spec.skirtingMetres,12);assert.equal(j.rooms.bed1.spec.beading,false);assert.equal(q.total,60);assert.equal(app.rules.quoteParts(q).fitTotal,60);assert.equal(app.rules.quoteParts(q).shopTotal,0);
  assert.match(require('../lib/fitter-details').details(j,app.rules).rooms[0].requirements,/12 metres/);
- const html=require('../lib/quote-email').html({job:j,q,L:app.rules});assert.match(html,/Filling nail holes/);assert.match(html,/£60.00/);
+ const html=require('../lib/quote-email').html({job:j,q,L:app.rules});assert.match(html,/fill the nail holes/);assert.match(html,/£60.00/);
  assert.deepEqual(j.lines,{});assert.deepEqual(j.pay,{});assert.equal(M.create(deps).existing,true);assert.equal(Object.keys(app.store.getDoc('jobs/'+r.id).data.quotes).length,1);assert.deepEqual(app.store.getDoc('jobs/ZZ-HOUSE-PRACTICE-owner').data,source);
  j.rooms.bed1.spec.skirtingMetres=15;assert.equal(app.rules.catalogue(j,{},{}).skirting.amount,75);j.rooms.bed1.spec.skirting=false;assert.equal(app.rules.catalogue(j,{},{}).skirting,undefined);
  }finally{app.close();fs.rmSync(dir,{recursive:true,force:true});}
