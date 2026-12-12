@@ -314,6 +314,9 @@ function create(opts){
     if (p === '/after-dark.css') return send(res,200,pub('after-dark.css'),{'content-type':'text/css; charset=utf-8'});
     if (p === '/after-dark-wave.svg') return send(res,200,pub('after-dark-wave.svg'),{'content-type':'image/svg+xml'});
     if (p === '/shim.js') return send(res, 200, pub('shim.js'), {'content-type':'text/javascript; charset=utf-8'});
+    /* a plain link back out of the owner's fitter trial: it only clears the trial, nothing else */
+    if (p === '/leave-fitter-trial' && req.method === 'GET'){ const t = cookieOf(req), sess = t && q.session.get(hash(t)); if (sess && /^trial_/.test(sess.user)) q.dropSession.run(hash(t));   /* only a trial sign-in is ended here */
+      res.writeHead(302, {location:'/', 'set-cookie':(sess && /^trial_/.test(sess.user) ? ['ifd_s=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'+(secure?'; Secure':'')] : []).concat(['ifd_trial=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'+(secure?'; Secure':'')]), 'cache-control':'no-store'}); return res.end(); }
     /* installing Floor Pilot as an app: these load before anyone signs in */
     if (p === '/manifest.webmanifest') return send(res, 200, pub('manifest.webmanifest'), {'content-type':'application/manifest+json; charset=utf-8', 'cache-control':'public, max-age=3600'});
     if (p === '/sw.js') return send(res, 200, pub('sw.js'), {'content-type':'text/javascript; charset=utf-8', 'cache-control':'no-cache'});
