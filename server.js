@@ -74,7 +74,10 @@ function create(opts){
     res.writeHead(status, h); res.end(body);
   }
   /* a page may only be shown inside another Floor Pilot page when it says so (the sales label preview) */
-  const page = (res, html, status, framable) => send(res, status || 200, html, Object.assign({'content-type':'text/html; charset=utf-8',
+  /* every page carries what a phone needs to install Floor Pilot as an app: its icon, its colours and full-screen opening */
+  const APP_HEAD='<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#111111"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Floor Pilot"><link rel="apple-touch-icon" href="/app-icons/apple-touch-icon.png"><link rel="icon" type="image/png" href="/app-icons/favicon-32.png"><script src="/sw-register.js" defer></script>';
+  const withApp = html => typeof html === 'string' && !html.includes('rel="manifest"') ? (/<head>/i.test(html) ? html.replace(/<head>/i, '<head>' + APP_HEAD) : html.replace(/<title>/i, APP_HEAD + '<title>')) : html;
+  const page = (res, html, status, framable) => send(res, status || 200, framable ? html : withApp(html), Object.assign({'content-type':'text/html; charset=utf-8',
     'content-security-policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors "+(framable?"'self'":"'none'")+"; base-uri 'none'; form-action 'self'"},framable?{'x-frame-options':'SAMEORIGIN'}:{}));
   const fail = (res, status, code, message) => send(res, status, {error:{code:code, message:message}});
   function readBody(req, limit){
@@ -311,6 +314,13 @@ function create(opts){
     if (p === '/after-dark.css') return send(res,200,pub('after-dark.css'),{'content-type':'text/css; charset=utf-8'});
     if (p === '/after-dark-wave.svg') return send(res,200,pub('after-dark-wave.svg'),{'content-type':'image/svg+xml'});
     if (p === '/shim.js') return send(res, 200, pub('shim.js'), {'content-type':'text/javascript; charset=utf-8'});
+    /* installing Floor Pilot as an app: these load before anyone signs in */
+    if (p === '/manifest.webmanifest') return send(res, 200, pub('manifest.webmanifest'), {'content-type':'application/manifest+json; charset=utf-8', 'cache-control':'public, max-age=3600'});
+    if (p === '/sw.js') return send(res, 200, pub('sw.js'), {'content-type':'text/javascript; charset=utf-8', 'cache-control':'no-cache'});
+    if (p === '/sw-register.js') return send(res, 200, pub('sw-register.js'), {'content-type':'text/javascript; charset=utf-8'});
+    if (p === '/offline.html') return page(res, pub('offline.html'));
+    if (/^\/app-icons\/(icon-192|icon-512|icon-512-maskable|apple-touch-icon|favicon-32)\.png$/.test(p)) return send(res, 200, fs.readFileSync(path.join(__dirname, 'public', p)), {'content-type':'image/png', 'cache-control':'public, max-age=86400'});
+    if (p === '/favicon.ico') return send(res, 200, fs.readFileSync(path.join(__dirname, 'public/app-icons/favicon-32.png')), {'content-type':'image/png', 'cache-control':'public, max-age=86400'});
     if (['/fitter','/estimator'].includes(p) && req.method === 'GET') return page(res,pub('login.html'));
     if (req.method === 'GET' && (p === '/' || p === '/login')){
       if (!user) return page(res, pub('login.html'));
