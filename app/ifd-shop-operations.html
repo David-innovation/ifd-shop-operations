@@ -4109,7 +4109,7 @@ function drawSheet(){
   const drafts = Object.keys(job.drafts || {}).map(k => job.drafts[k]).filter(d => !d.deleted);
   const set = (patch, text) => patchJob(job.id, patch, text).catch(dbFail);
 
-  const custCard = h('div', {class:'card'}, h('h3', {}, 'Customer'),
+  const custCard = h('div', {class:'card'}, h('h3', {}, 'Customer', job.status !== 'cancelled' && !S.fitterMode ? h('span', {class:'bar'}, btn('Edit details', () => editCustomerDialog(job), 'sm', {id:'editCust'})) : null),
     h('dl', {class:'kv'},
       moveSummary(job).length ? h('dt', {text:'Moves'}) : null, moveSummary(job).length ? h('dd', {id:'custMoves', class:'meta'}, moveSummary(job)) : null,
       L.salesperson(job).name ? h('dt', {text:'Salesperson'}) : null, L.salesperson(job).name ? h('dd', {id:'sheetSales', style:'font-weight:700', text:L.salesperson(job).name}) : null,
@@ -4377,6 +4377,29 @@ function cancelVisitDialog(job, v, after){
     box.node, s.box), [btn('Keep it', closeModal), go]));
 }
 /* ---------- a measure on its own: when, who, and the two things the shop does with it ---------- */
+/* change the customer's name, phone, email or address. What changed goes in the history.
+   Adding an email to a measure booked in the last few hours sends the booking email and text on its own. */
+function editCustomerDialog(job){
+  const c = job.customer || {}, s = sayer(), inp = (id, v, type, ph) => h('input', {class:'in', id:id, type:type || 'text', value:v || '', placeholder:ph || '', autocomplete:'off'});
+  const name = inp('ecName', c.name), phone = inp('ecPhone', c.phone, 'tel'), email = inp('ecEmail', c.email, 'email', 'name@example.com'), address = inp('ecAddress', c.address), postcode = inp('ecPostcode', c.postcode);
+  let busy = false;
+  openModal(dlg('Customer details', h('div', {class:'sec', id:'editCustForm'}, field('Name', name), field('Mobile or phone', phone), field('Email', email), field('Address', address), field('Postcode', postcode), s.box),
+    [btn('Cancel', closeModal), btn('Save details', async () => {
+      const next = {name:name.value.trim(), phone:phone.value.trim(), email:email.value.trim().toLowerCase(), address:address.value.trim(), postcode:postcode.value.trim().toUpperCase()};
+      if (!next.name){ s.say('Put the customer’s name in.', true); return; }
+      if (next.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(next.email)){ s.say('That email address does not look right. Check it with the customer.', true); return; }
+      const words = {name:'name', phone:'phone', email:'email', address:'address', postcode:'postcode'}, changed = Object.keys(next).filter(k => String(c[k] || '') !== next[k]);
+      if (!changed.length){ closeModal(); return; }
+      if (busy) return; busy = true; s.say('Saving');
+      const said = changed.map(k => words[k] + (c[k] ? ' changed from ' + c[k] + ' to ' + (next[k] || 'nothing') : ' added: ' + next[k])).join('; ');
+      try {
+        await patchJob(job.id, {customer:Object.assign({}, c, next)}, 'Customer details: ' + said + '. By ' + (S.me && S.me.name || 'the shop') + '.');
+        openModal(dlg('Details saved', h('div', {class:'sec', id:'editCustDone'}, h('p', {}, h('b', {text:'Saved. '}), said.charAt(0).toUpperCase() + said.slice(1) + '.'),
+          changed.includes('email') && next.email && L.measurePending(job) ? h('p', {class:'small', text:'If this measure was booked in the last 6 hours, the booking email and the text to check the junk folder go to the customer now.'}) : null),
+          [btn('Close', closeModal, 'pri')]));
+      } catch (e){ busy = false; s.say(explain(e, true), true); }
+    }, 'pri')]));
+}
 function measureCard(job, v){
   const t = L.todayISO(), arr = L.preArrivalState(v, t), mc = L.moveCounts(job), lastMove = L.movesOf(job).filter(m => m.kind !== 'cancel').pop();
   const cancel = btn('Cancel the ' + L.visitWord(v.kind), () => cancelVisitDialog(job, v), 'danger');
