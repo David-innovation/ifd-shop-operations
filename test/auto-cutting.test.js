@@ -37,7 +37,15 @@ test('patterned carpet, a hand-made plan, a set pile direction and an already pr
  const f=auto.refresh({...fixedJob,id:'x'});assert.ok(f.patch.cuttingApproval);
  assert.equal(f.patch.cuttingApproval.plan.bins.flatMap(b=>b.pieces).find(p=>p.name==='Bedroom 2').turned,true,'a room set to run across stays across');
  const allDown=house();for(const r of Object.values(allDown.rooms))if(r.spec?.floor==='carpet'&&r.drawing)r.drawing.direction='down';
- const g=auto.refresh({...allDown,id:'x'});assert.ok(!g.patch.cuttingApproval,'a 4.6 m room forced to run down cannot come off a 4 m roll without a join');
+ /* every room forced to run down: the 4.6 m bedroom cannot come off a 4 m roll in one piece, so it is joined, not held back */
+ const g=auto.refresh({...allDown,id:'x'}),gp=g.patch.cuttingApproval.plan,bed=gp.joins.find(j=>j.name==='Bedroom 1'),all=gp.bins.flatMap(b=>b.pieces);
+ assert.ok(bed&&bed.strip&&bed.strip.pieces<=2,'a 4.6 m room forced to run down is joined, with the strip in one or two pieces');
+ assert.ok(all.every(p=>!p.turned&&p.pile==='down'),'nothing is turned, so the pile runs the same way in the main piece and the strip');
+ assert.ok(all.filter(p=>p.join).every(p=>p.w<=396),'every joined piece comes off the usable width of the 4 m roll');
+ assert.match(g.text,/Wider than the roll, so joined with the pile the same way: .*Bedroom 1/);assert.ok(g.patch.cuttingAuto.joined.some(x=>/Bedroom 1/.test(x)));
+ /* a job that was held back for a room wider than the roll is planned again now that such rooms are joined */
+ const held={...allDown,id:'x',cuttingAuto:{key:g.patch.cuttingAuto.key,at:'2026-12-01T10:00:00Z',note:'A piece is missing measurements, too wide, or has a duplicate label. Review it manually.'}};
+ assert.ok(auto.refresh(held).patch.cuttingApproval);assert.equal(auto.refresh({...held,cuttingAuto:{...held.cuttingAuto,note:'Patterned carpet: the shop plans these cuts by hand so the pattern lines up.'}}),null);
 });
 
 test('a measure change replaces the automatic plan; the background loop writes it to the job',async()=>{
