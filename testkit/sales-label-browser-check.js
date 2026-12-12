@@ -8,9 +8,9 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), os = requ
 const { chromium } = require(process.env.PLAYWRIGHT || '/opt/npm-tools/node_modules/playwright'), { create } = require('../server'), fake = require('./fake-shopify'), { docPath } = require('../lib/store');
 const OUT = process.argv[2] || process.env.SHOTS || '';
 (async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ifd-labels-')), texts = [], shop = fake.make();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ifd-labels-')), texts = [], mails = [], shop = fake.make();
   const app = create({env:{DATA_DIR:dir, INSECURE_COOKIES:'1', SESSION_PEPPER:'test', OWNER_NAME:'David', OWNER_MOBILE:'07700900001', SHOPIFY_STORE:'innovationflooring', SHOPIFY_CLIENT_ID:'test-id', SHOPIFY_CLIENT_SECRET:'test-secret'},
-    fetch:shop.fetchImpl, sendText:async (to, body) => texts.push(body), log:() => {}});
+    fetch:shop.fetchImpl, sendText:async (to, body) => texts.push(body), mailer:{ready:true, from:'sales@innovationflooringdirect.com', send:async m => { mails.push(m); return {ref:'test-mail'}; }}, log:() => {}});
   app.store.setDoc(docPath('settings/main'), {fitters:['Tess'], bays:['W4-01']});
   await new Promise(r => app.server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + app.server.address().port;
   const browser = await chromium.launch({headless:true, executablePath:process.env.CHROME || '/usr/bin/google-chrome', args:['--no-sandbox']});
@@ -125,11 +125,35 @@ const OUT = process.argv[2] || process.env.SHOTS || '';
   assert.match(t, /Roll ends: 1 piece in stock, 15\.00 m²\. £142\.20 of the value above is roll ends at cost\. At the prices on their labels they come to £120\.00 including VAT \(RRP £300\.00\)\./);
   if (OUT) await office.locator('#officeSummary').screenshot({path:path.join(OUT, '10-stock-value.png')});
   await office.close();
-  await ends.locator('#piece-RE-000002').getByRole('button', {name:'Take off stock', exact:true}).click(); await ends.locator('#piece-RE-000002').getByRole('button', {name:'Take RE-000002 off stock', exact:true}).click();
+  await ends.locator('#piece-RE-000002').getByRole('button', {name:'More for RE-000002'}).click(); await ends.locator('#piece-RE-000002').getByRole('button', {name:'Take off stock (damaged or binned)', exact:true}).click(); await ends.locator('#piece-RE-000002').getByRole('button', {name:'Take RE-000002 off stock', exact:true}).click();
   await ends.waitForFunction(() => /Say why it is coming off stock/.test(document.querySelector('#message').textContent));
   await ends.locator('#piece-RE-000002 input').fill('Water damaged, binned'); await ends.locator('#piece-RE-000002').getByRole('button', {name:'Take RE-000002 off stock', exact:true}).click();
   await ends.waitForFunction(() => /RE-000002 is off shop stock/.test(document.querySelector('#message').textContent));
   assert.match(await ends.locator('#summary').innerText(), /0 roll end pieces in shop stock/); assert.match(await ends.locator('#piece-RE-000002').innerText(), /Off stock[\s\S]*Taken off stock by David: Water damaged, binned/);
+  /* the … menu: move a piece, send it back to the supplier with the email when collected, delete it with the owner's code */
+  app.store.setDoc(docPath('settings/supplierContacts'), {rows:{c:{name:'Cormar', email:'orders@cormar.example'}}});
+  app.rollEnds.createPiece(owner, {key:'check-piece-0003', name:'Orion', colour:'Slate', length:2, width:4, rrp:250, price:100});
+  app.rollEnds.createPiece(owner, {key:'check-piece-0004', name:'Trial piece', colour:'', length:1, width:4, rrp:100, price:50});
+  await ends.reload(); await ends.waitForSelector('#piece-RE-000003'); const p3 = ends.locator('#piece-RE-000003'), p4 = ends.locator('#piece-RE-000004'), msg = re => ends.waitForFunction(r => new RegExp(r).test(document.querySelector('#message').textContent), re.source, {timeout:15000});
+  await p3.getByRole('button', {name:'More for RE-000003'}).click(); await p3.getByRole('button', {name:'Move it', exact:true}).click(); await p3.locator('input').fill('Shop floor'); await p3.getByRole('button', {name:'Move RE-000003', exact:true}).click();
+  await msg(/RE-000003 moved to Shop floor/); assert.match(await ends.locator('#piece-RE-000003').innerText(), /Where: Shop floor/);
+  await p3.getByRole('button', {name:'More for RE-000003'}).click(); await p3.getByRole('button', {name:'Send back to supplier (faulty)', exact:true}).click();
+  await p3.locator('select').first().selectOption('Cormar'); await p3.locator('input').fill('Pile crushed down the middle'); await p3.locator('select').nth(1).selectOption('refund'); await p3.getByRole('button', {name:'Send RE-000003 back', exact:true}).click();
+  await msg(/RE-000003 is waiting for Cormar to collect it/); assert.match(await ends.locator('#piece-RE-000003').innerText(), /Going back to supplier[\s\S]*Going back to Cormar for a refund\. Fault: Pile crushed down the middle/);
+  await p3.getByRole('button', {name:'More for RE-000003'}).click(); await p3.getByRole('button', {name:'Collected by the supplier', exact:true}).click();
+  await p3.locator('textarea').evaluate(t => new Promise(r => { const go = () => t.value ? r() : setTimeout(go, 100); go(); })); assert.match(await p3.locator('textarea').inputValue(), /Please arrange a refund/);
+  assert.equal(mails.filter(m => m.to === 'orders@cormar.example').length, 0, 'nothing goes until Send is pressed');
+  if (OUT) await p3.screenshot({path:path.join(OUT, '11-collected-email.png')});
+  await p3.getByRole('button', {name:'Send the email to the supplier', exact:true}).click(); await msg(/Email sent to orders@cormar\.example\. RE-000003 is marked as collected/);
+  assert.equal(mails.filter(m => m.to === 'orders@cormar.example').length, 1); assert.match(await ends.locator('#piece-RE-000003').innerText(), /Collected by supplier/);
+  /* delete needs the management code */
+  await p4.getByRole('button', {name:'More for RE-000004'}).click(); await p4.getByRole('button', {name:'Delete for good', exact:true}).click(); assert.match(await p4.innerText(), /No management code has been set yet/);
+  assert.equal((await ends.request.post(base + '/api/management-code', {headers:{'x-ifd':'1'}, data:{code:'482915'}})).status(), 200);
+  await ends.reload(); await ends.waitForSelector('#piece-RE-000004');
+  await p4.getByRole('button', {name:'More for RE-000004'}).click(); await p4.getByRole('button', {name:'Delete for good', exact:true}).click();
+  await p4.locator('input').fill('111222'); await p4.getByRole('button', {name:'Delete RE-000004', exact:true}).click(); await msg(/not right\. Nothing was deleted/);
+  await p4.locator('input').fill('482915'); if (OUT) await p4.screenshot({path:path.join(OUT, '12-delete-with-code.png')}); await p4.getByRole('button', {name:'Delete RE-000004', exact:true}).click(); await msg(/RE-000004 has been deleted/);
+  assert.equal(await ends.locator('#piece-RE-000004').count(), 0);
   await ends.close();
 
   /* 7. with an RRP on file, as Sirius has in the real price list, the label shows the saving and the room examples */

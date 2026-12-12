@@ -88,3 +88,36 @@ test('saving a job is where a roll end comes off stock: the server refuses a sec
   assert.throws(()=>app.commands.guardJobWrite(a,{status:'open'},false,owner),e=>e.code==='roll_end');
  }finally{app.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
+/* The … menu on a roll end (12 Dec 2026). David: move stock, send it back to the supplier if faulty with an email when
+   collected for a refund or replacement, and delete, which needs a six-number management code only he knows. */
+test('a roll end can be moved, sent back with an email when collected, and deleted only with the management code',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'rollmenu-')),st=open(dir),mails=[];let t=Date.parse('2026-12-12T14:00:00Z');
+ const manage=require('../lib/management-code').make({st,now:()=>t});
+ st.setDoc(docPath('settings/supplierContacts'),{rows:{a:{name:'Cormar',email:'orders@cormar.example'},b:{name:'Nobody Ltd',email:''}}});
+ const api=make({st,shop:{},now:()=>t,broadcast:()=>{},manage,mailer:{ready:true,send:async m=>{mails.push(m);return {ref:'M1'};}}}),shopU={role:'shop',name:'Libby',id:'s'},owner={role:'owner',name:'David',id:'o'};
+ try{
+  const a=api.createPiece(shopU,{key:'piece-aaaa-0001',name:'Sirius',colour:'Cream',length:5,width:4,rrp:380,price:200}),b=api.createPiece(shopU,{key:'piece-aaaa-0002',name:'Apollo',colour:'Dove',length:2,width:4,rrp:200,price:90});
+  /* move */
+  assert.throws(()=>api.moveTo(shopU,{code:a.code,bay:''}),e=>/Say where/.test(e.message));
+  assert.equal(api.moveTo(shopU,{code:a.code,bay:'Shop floor'}).bay,'Shop floor');assert.equal(api.find(shopU,a.code)[0].status,'stock');
+  /* send back: a supplier with an email, a fault, refund or replacement; it leaves the stock list for selling */
+  assert.throws(()=>api.sendBack(shopU,{code:b.code,supplier:'Nobody Ltd',fault:'Backing split'}),e=>/no email address/.test(e.message));
+  assert.throws(()=>api.sendBack(shopU,{code:b.code,supplier:'Cormar',fault:''}),e=>/what is wrong/i.test(e.message));
+  const back=api.sendBack(shopU,{code:b.code,supplier:'cormar',fault:'Backing split along one edge',want:'replacement'});assert.equal(back.status,'returning');assert.equal(back.back.supplier,'Cormar');
+  assert.deepEqual(api.find(shopU,'',true).map(r=>r.code),[a.code]);assert.throws(()=>api.moveTo(shopU,{code:b.code,bay:'A1'}),e=>/not in shop stock/.test(e.message));
+  /* collected: the email is shown first, then goes only when sent, with any change to the wording */
+  const draft=api.collectedEmail(shopU,b.code);assert.equal(draft.to,'orders@cormar.example');assert.match(draft.subject,/Faulty roll end collected: Apollo, Dove \(our ref RE-000002\)/);assert.match(draft.body,/Backing split along one edge/);assert.match(draft.body,/arrange a replacement/);
+  assert.equal(mails.length,0);const done=await api.collected(shopU,{code:b.code,body:draft.body+'\nPS thanks'});assert.equal(done.status,'returned');assert.equal(mails.length,1);assert.equal(mails[0].to,'orders@cormar.example');assert.match(mails[0].text,/PS thanks/);
+  assert.equal((await api.collected(shopU,{code:b.code})).duplicate,true);assert.equal(mails.length,1,'not sent twice');
+  /* delete: no code set, then the wrong code, then the right one */
+  assert.throws(()=>api.deletePiece(shopU,{code:a.code,pin:'123456'}),e=>/No management code has been set/.test(e.message));
+  assert.throws(()=>manage.set(shopU,{code:'482915'}),e=>e.status===403);assert.throws(()=>manage.set(owner,{code:'12345'}),e=>/six numbers/.test(e.message));assert.throws(()=>manage.set(owner,{code:'111111'}),e=>/harder to guess/.test(e.message));
+  manage.set(owner,{code:'482915'});assert.equal(JSON.stringify(st.getDoc('settings/main').data||{}).includes('482915'),false);
+  assert.throws(()=>api.deletePiece(shopU,{code:a.code,pin:'482914'}),e=>/not right/.test(e.message));assert.equal(api.find(shopU,a.code).length,1);
+  assert.deepEqual(api.deletePiece(shopU,{code:a.code,pin:'482915'}),{deleted:a.code});assert.equal(api.find(shopU,a.code).length,0);
+  /* five wrong tries lock it */
+  for(let i=0;i<4;i++)assert.throws(()=>api.deletePiece(shopU,{code:b.code,pin:'000001'}),e=>/not right/.test(e.message));
+  assert.throws(()=>api.deletePiece(shopU,{code:b.code,pin:'000001'}),e=>/locked for 15 minutes/.test(e.message));assert.throws(()=>api.deletePiece(shopU,{code:b.code,pin:'482915'}),e=>/locked until/.test(e.message));
+  t+=16*60000;assert.deepEqual(api.deletePiece(shopU,{code:b.code,pin:'482915'}),{deleted:b.code});
+ }finally{st.close();fs.rmSync(dir,{recursive:true,force:true});}
+});

@@ -32,7 +32,8 @@ function create(opts){
   const texter = opts.texter || sms.make(env, fetchImpl, log), mailer = opts.mailer || mail.make(env, log);
   const goodsIn=require('./lib/goods-in').make({st,shop,now,broadcast,L});
   const clearance=require('./lib/clearance').make({st,localStock:shop,goodsIn,now,broadcast});
-  const rollEnds=require('./lib/roll-ends').make({st,shop,now,broadcast,ranges:()=>require('./lib/supplier-ranges').list()});
+  const manage=require('./lib/management-code').make({st,now});
+  const rollEnds=require('./lib/roll-ends').make({st,shop,now,broadcast,mailer,manage,ranges:()=>require('./lib/supplier-ranges').list()});
   const trade=require('./lib/trade').make({dataDir,now,mailer});
   /* nightly records and pictures, emailed off the hosting; owner page at /backups */
   const trialClear={list:u=>tc().list(u),clear:(u,b)=>tc().clear(u,b)},tc=()=>require('./lib/trial-clear').make({st,backup,broadcast});
@@ -482,6 +483,13 @@ function create(opts){
     if(p==='/api/roll-ends/pieces'&&req.method==='GET')return send(res,200,{rows:rollEnds.find(user,url.searchParams.get('q')||'',url.searchParams.get('stock')==='1')});
     if(p==='/api/roll-ends/piece'&&req.method==='POST')return send(res,200,rollEnds.createPiece(user,await readJson(req)));
     if(p==='/api/roll-ends/remove'&&req.method==='POST')return send(res,200,rollEnds.removePiece(user,await readJson(req)));
+    /* the … menu on a roll end: move it, send it back to the supplier (with the email when collected), or delete it with the management code */
+    if(p==='/api/roll-ends/move'&&req.method==='POST')return send(res,200,rollEnds.moveTo(user,await readJson(req)));
+    if(p==='/api/roll-ends/send-back'&&req.method==='POST')return send(res,200,rollEnds.sendBack(user,await readJson(req)));
+    if(p==='/api/roll-ends/collected'&&req.method==='GET')return send(res,200,rollEnds.collectedEmail(user,url.searchParams.get('code')));
+    if(p==='/api/roll-ends/collected'&&req.method==='POST')return send(res,200,await rollEnds.collected(user,await readJson(req)));
+    if(p==='/api/roll-ends/delete'&&req.method==='POST'){try{return send(res,200,rollEnds.deletePiece(user,await readJson(req)));}catch(e){if(e&&e.code==='management_code')return fail(res,e.status||403,'management_code',e.message);throw e;}}
+    if(p==='/api/management-code'){try{if(req.method==='GET')return send(res,200,manage.status(user));if(req.method==='POST')return send(res,200,manage.set(user,await readJson(req)));}catch(e){if(e&&e.code==='management_code')return fail(res,e.status||403,'management_code',e.message);throw e;}}
     if(p==='/clearance'||p.startsWith('/api/clearance')){if(!shopUser)return fail(res,403,'forbidden','Shop access required.');try{if(p==='/clearance'&&req.method==='GET')return page(res,pub('clearance.html'));if(p==='/api/clearance'&&req.method==='GET')return send(res,200,await clearance.list(user));if(p==='/api/clearance/receive'&&req.method==='POST')return send(res,200,await clearance.receive(user,await readJson(req)));if(p==='/api/clearance/reconcile'&&req.method==='POST')return send(res,200,await clearance.reconcile(user,await readJson(req)));}catch(e){return fail(res,e.status||409,'clearance',e.message);}return fail(res,405,'method','Not allowed.');}
     if(p==='/low-stock'&&req.method==='GET'){if(!shopUser)return fail(res,403,'forbidden','Shop access required.');return page(res,pub('low-stock.html'));}
     if(p==='/api/low-stock'&&req.method==='GET')return send(res,200,lowStock.list(user));

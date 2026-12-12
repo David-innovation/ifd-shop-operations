@@ -3295,7 +3295,7 @@ VIEWS.today = function(){
     const workList=selected?h('div',{id:'workList',tabindex:'-1'},h('div',{class:'head'},h('h2',{text:titles[selected]}),btn('Close list',()=>{selected='';draw();},'sm')),picked.length?picked:h('p',{text:'Nothing waiting here.'})):null;
     /* the owner's own links sit in one quiet strip at the foot, out of the staff's way */
     const credit=owner&&textCreditCache&&textCreditCache.state==='ok'?h('small',{text:'Text credit '+textCreditCache.currency+' '+Number(textCreditCache.balance).toFixed(2)}):null;
-    const ownerStrip=owner?h('div',{class:'dz-owner'},h('b',{text:'Owner'}),h('a',{href:'/owner-overview',text:'Overview'}),h('a',{href:'/backups',text:'Backups'}),h('a',{href:'/clear-trial',text:'Clear trial jobs'}),h('a',{href:'/shop-password',text:'Shop password'}),h('a',{href:'/measure-approvals',text:'Measure approvals'}),h('a',{href:'/appointments',text:'Fitter trial'}),credit,h('label',{},h('input',{type:'checkbox',checked:!!S.ui.showTestJobs,onchange:e=>{S.ui.showTestJobs=e.target.checked;draw();}}),' Show test jobs')):null;
+    const ownerStrip=owner?h('div',{class:'dz-owner'},h('b',{text:'Owner'}),h('a',{href:'/owner-overview',text:'Overview'}),h('a',{href:'/backups',text:'Backups'}),h('a',{href:'#',text:'Management code',onclick:e=>{e.preventDefault();managementCodeDialog();}}),h('a',{href:'/clear-trial',text:'Clear trial jobs'}),h('a',{href:'/shop-password',text:'Shop password'}),h('a',{href:'/measure-approvals',text:'Measure approvals'}),h('a',{href:'/appointments',text:'Fitter trial'}),credit,h('label',{},h('input',{type:'checkbox',checked:!!S.ui.showTestJobs,onchange:e=>{S.ui.showTestJobs=e.target.checked;draw();}}),' Show test jobs')):null;
     const approval=travelApprovalPanel(true);
     /* stock for customers' jobs: what is still to come (not ordered yet first, then late, then by the day it is due) and
        what has come in over the last week, with the bay it went into */
@@ -3728,7 +3728,8 @@ function rollEndStockPanel(rows){
   return h('section', {class:'card', id:'rollEndStock'}, h('h3', {text:'Roll ends · ' + rows.length}),
     rows.map(r => h('div', {class:'row static stock-accent'}, h('div', {class:'grow'}, h('b', {text:r.code + ' · ' + L.rollEndText(r)}), h('p', {text:L.rollEndSize(r) + ' · ' + L.money(r.price) + ' the piece · RRP ' + L.money(r.rrp)}),
       h('p', {class:'small muted', text:r.status === 'sold' ? 'Sold' + (r.sold && r.sold.ref ? ' on ' + r.sold.ref : '') + (r.sold && r.sold.customer ? ' · ' + r.sold.customer : '') : 'In shop stock. Labelled by ' + (r.by || 'the shop') + ' on ' + L.fmtDay(String(r.at || '').slice(0, 10)) + '.'})),
-      chip(r.status === 'sold' ? 'Sold' : 'In stock', r.status === 'sold' ? 'info' : 'ok'), r.status === 'stock' ? rollEndLabelLink(r.code, 'Print label', 'sm') : null)),
+      chip({sold:'Sold', stock:'In stock', returning:'Going back to supplier', returned:'Collected by supplier'}[r.status] || r.status, r.status === 'stock' ? 'ok' : 'info'), r.status === 'stock' ? rollEndLabelLink(r.code, 'Print label', 'sm') : null,
+      h('a', {class:'btn sm', href:'/roll-ends?code=' + encodeURIComponent(r.code), title:'Move, send back or delete', 'aria-label':'More for ' + r.code, text:'…'}))),
     h('small', {class:'muted', text:'To sell one, search its code or its name in a sale. Every roll end is on the Roll ends page.'}));
 }
 function rollEndLabelDialog(d){
@@ -4383,6 +4384,18 @@ function cancelVisitDialog(job, v, after){
 /* ---------- a measure on its own: when, who, and the two things the shop does with it ---------- */
 /* change the customer's name, phone, email or address. What changed goes in the history.
    Adding an email to a measure booked in the last few hours sends the booking email and text on its own. */
+/* the owner's six-number management code, asked for before anything is deleted for good */
+async function managementCodeDialog(){
+  const s = sayer(), a = h('input', {class:'in', id:'mcCode', type:'password', inputmode:'numeric', maxlength:6, autocomplete:'new-password', placeholder:'6 numbers'}), b = h('input', {class:'in', id:'mcAgain', type:'password', inputmode:'numeric', maxlength:6, autocomplete:'new-password', placeholder:'The same 6 numbers again'});
+  let st = {}; try { st = await (await fetch('/api/management-code')).json(); } catch (e){}
+  openModal(dlg('Management code', h('div', {class:'sec', id:'mcForm'}, h('p', {text:st.set ? 'A management code is set (since ' + L.fmtDay(String(st.at).slice(0, 10)) + '). Setting a new one replaces it straight away.' : 'No management code is set yet. Staff are asked for it before anything is deleted for good.'}),
+    h('p', {class:'small muted', text:'Six numbers that only you know. Nobody can read it back, not even you, so keep it safe. Five wrong tries lock it for 15 minutes.'}), field('New code', a), field('Type it again', b), s.box),
+    [btn('Cancel', closeModal), btn('Save the code', async () => {
+      if (!/^\d{6}$/.test(a.value)){ s.say('The code is six numbers.', true); return; } if (a.value !== b.value){ s.say('The two codes are not the same.', true); return; }
+      try { const r = await fetch('/api/management-code', {method:'POST', headers:{'Content-Type':'application/json', 'X-IFD':'1'}, body:JSON.stringify({code:a.value})}), out = await r.json().catch(() => ({}));
+        if (!r.ok) throw {user:(out.error && out.error.message) || 'The code was not saved.'}; closeModal(); toast('Management code saved.'); } catch (e){ s.say(e.user || explain(e, true), true); }
+    }, 'pri')]));
+}
 function editCustomerDialog(job){
   const c = job.customer || {}, s = sayer(), inp = (id, v, type, ph) => h('input', {class:'in', id:id, type:type || 'text', value:v || '', placeholder:ph || '', autocomplete:'off'});
   const name = inp('ecName', c.name), phone = inp('ecPhone', c.phone, 'tel'), email = inp('ecEmail', c.email, 'email', 'name@example.com'), address = inp('ecAddress', c.address), postcode = inp('ecPostcode', c.postcode);
