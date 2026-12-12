@@ -1673,6 +1673,19 @@ window.IFDLogic = (function(){
     });
     return out;
   }
+  /* ---------- the job's salesperson ----------
+     One person stays with a customer from start to finish: the first member of the shop to deal with them. That is the
+     name given when the measure was booked, or failing that the first name put to a quote, a quote chase or the sale.
+     Jobs that began before this was recorded get theirs from that same history, so nothing has to be filled in. */
+  function salesperson(job){
+    var set = job && job.salesperson, first = null;
+    if (set && String(set.name || '').trim()) return {name:String(set.name).trim(), at:set.at || '', from:'booked'};
+    function see(name, at, from){ name = String(name || '').trim(); if (!name || /^(the system|system|shop|customer|customer online|automatic .*)$/i.test(name)) return;   /* things the system or the customer did are nobody's sale */ if (!first || String(at || '') < String(first.at || '')) first = {name:name, at:at || '', from:from}; }
+    quotesOf(job).forEach(function(q){ see(q.byName, q.at, 'quote'); });
+    Object.keys((job && job.chase) || {}).forEach(function(k){ var c = job.chase[k] || {}; see(c.byName, c.at, 'chase'); });
+    if (job && job.accepted) see(job.accepted.byName, job.accepted.at, 'sale');
+    return first || {name:'', at:'', from:''};
+  }
   /* ---------- the two things the customer is asked when they say yes ----------
      Lifting and taking away the old floor, and moving furniture. The quote normally holds both answers already. When
      the customer changes one at the counter, the rooms and the price follow: the old quote is kept, and a new one is
@@ -2211,7 +2224,7 @@ window.IFDLogic = (function(){
     levelFigures:levelFigures, isRoll:isRoll, unitFor:unitFor, fmtQty:fmtQty, ppmOf:ppmOf, rrpOf:rrpOf, rollPrice:rollPrice,
     linesOf:linesOf, stockLines:stockLines, payList:payList, paidOf:paidOf, balanceOf:balanceOf, shopTotal:shopTotal, creditOf:creditOf, fitterPaid:fitterPaid, fitterOwed:fitterOwed, owedText:owedText, receiptMessage:receiptMessage, fitterDue:fitterDue, quoteFitting:quoteFitting, longDay:longDay,
     MSG_STATE:MSG_STATE, MSG_TONE:MSG_TONE, MSG_KIND:MSG_KIND, msgsOf:msgsOf, msgWent:msgWent, msgWhen:msgWhen, msgsFor:msgsFor, msgFailed:msgFailed, msgText:msgText, bookingSnap:bookingSnap, confirmLast:confirmLast, confirmChanges:confirmChanges, confirmState:confirmState, confirmMessage:confirmMessage, confirmText:confirmText, confirmSubject:confirmSubject, confirmRevNo:confirmRevNo, bookingRev:bookingRev, snapChanges:snapChanges, cuttingInputKey:cuttingInputKey, cuttingApproved:cuttingApproved, underlayArea:underlayArea, cutSize:cutSize, prepNotes:prepNotes, preparationEstimate:preparationEstimate,preparationNotice:preparationNotice,subfloorNotice:subfloorNotice, arrivalLine:arrivalLine, receiptSubject:receiptSubject, receiptText:receiptText, accUnits:accUnits, accUnit:accUnit,
-    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, saleAsked:saleAsked, saleAnswers:saleAnswers, isPrepLabour:isPrepLabour, prepStock:prepStock, PREP_STOCK:PREP_STOCK, giveOut:giveOut, gripperPieces:gripperPieces, packStrips:packStrips, gripperNeed:gripperNeed, doorways:doorways, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
+    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, saleAsked:saleAsked, saleAnswers:saleAnswers, isPrepLabour:isPrepLabour, prepStock:prepStock, PREP_STOCK:PREP_STOCK, salesperson:salesperson, giveOut:giveOut, gripperPieces:gripperPieces, packStrips:packStrips, gripperNeed:gripperNeed, doorways:doorways, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
     canConfirmDiary:canConfirmDiary, canComplete:canComplete, hasShopifyDocs:hasShopifyDocs, warningsOf:warningsOf, searchJobs:searchJobs,
     needsArrival:needsArrival, arrivalConfirmed:arrivalConfirmed, arrivalState:arrivalState, triesOf:triesOf, visitsOf:visitsOf, BACK_REASONS:BACK_REASONS, backsOf:backsOf, backOpen:backOpen, backReason:backReason,
     FEATURE_STRIPS:FEATURE_STRIPS, featureStripItems:featureStripItems, PREMIUM_BAR_TYPES:PREMIUM_BAR_TYPES, PREMIUM_BAR_COLOURS:PREMIUM_BAR_COLOURS, PREMIUM_BARS:PREMIUM_BARS, barItems:barItems, supplierMissing:supplierMissing, supplierRisk:supplierRisk, stockAlarm:stockAlarm, STOCK_ALARM_DAYS:STOCK_ALARM_DAYS, supplierLead:supplierLead, BAR_KINDS:BAR_KINDS, specOf:specOf, specBars:specBars, toPrice:toPrice, quoted:quoted, CHASE_DAYS:CHASE_DAYS, CHASE_OUT:CHASE_OUT, quoteSent:quoteSent, chasesOf:chasesOf, quoteWait:quoteWait, quoteStage:quoteStage, orderNeeded:orderNeeded, onOrder:onOrder, cutsOf:cutsOf, toCut:toCut, quotesOf:quotesOf, quoteOf:quoteOf, quoteLines:quoteLines, quoteTotal:quoteTotal, quoteMessage:quoteMessage, quoteText:quoteText, quoteSubject:quoteSubject, quoteRef:quoteRef, quoteParts:quoteParts, quoteFeeNotice:quoteFeeNotice, fittingPackage:fittingPackage, jobFees:jobFees, wordsOf:wordsOf, DEFAULT_TERMS:DEFAULT_TERMS, DEFAULT_PREP:DEFAULT_PREP, quoteRows:quoteRows, PRICE_DEFAULTS:PRICE_DEFAULTS, PRICE_FIELDS:PRICE_FIELDS, PRICE_PLAIN:PRICE_PLAIN, priceList:priceList, discountsOf:discountsOf, floorKind:floorKind, choiceOf:choiceOf, woodRooms:woodRooms, catalogue:catalogue, roomUnderlays:roomUnderlays, packPlan:packPlan, packSignature:packSignature, covClash:covClash, discounted:discounted, isFitting:isFitting, hasSize:hasSize, firstName:firstName, lastFindings:lastFindings, HSL_RE:HSL_RE, hslOf:hslOf, hslArea:hslArea, hslText:hslText, stairRun:stairRun, carpetPlan:carpetPlan, roomWidths:roomWidths, planFor:planFor, carpetGroups:carpetGroups, supplyPlan:supplyPlan, cutPlanSignature:cutPlanSignature, CUT_EXTRA:CUT_EXTRA, pricingOf:pricingOf, saleMissing:saleMissing,
@@ -2911,7 +2924,7 @@ function jobRow(job){
     h('div', {class:'grow'},
       h('div', {class:'who', text:(c.name || 'No name') + '  ' + (job.ref || '')}),
       h('div', {class:'sub', text:lineSummary(job) + (c.postcode ? ' · ' + c.postcode : '')}),
-      h('div', {class:'meta'}, chip(job.type || 'No type', job.type ? '' : 'warn'), job.diary ? chip('In diary', 'ok') : null, job.fitter ? chip(job.fitter) : null,
+      h('div', {class:'meta'}, chip(job.type || 'No type', job.type ? '' : 'warn'), L.salesperson(job).name ? chip('Sales: ' + L.salesperson(job).name, 'info') : null, job.diary ? chip('In diary', 'ok') : null, job.fitter ? chip(job.fitter) : null,
         job.status === 'open' && job.ret === 'booked' ? chip('Return visit booked', 'info') : null,
         warns.map(w => chip(w.text, w.tone)))),
     h('div', {class:'end'}, chip(L.STAGE_LABEL[stage], L.STAGE_TONE[stage]), bal > 0 ? h('span', {class:'small num', text:L.money(bal) + ' owed'}) : null));
@@ -3064,7 +3077,7 @@ VIEWS.today = function(){
        button in the full list (a diary change, a signed-off fitting, customer feedback) opens the full list at that section. */
     const sendRows=ordersToSend.map(d=>{const ls=L.dLines(d).filter(l=>l.jobId);return {j:{id:'order:'+d.id},title:'Order for '+d.supplier,sub:ls.length+(ls.length===1?' item':' items')+' for '+[...new Set(ls.map(l=>l.jobName).filter(Boolean))].slice(0,3).join(', ')+'. Not sent to the supplier yet'+(d.supplierEmail?'':' · no email saved'),tag:'Send order',tone:'red',open:()=>openDelivery(d.id)};});
     const todo=uniq([...urgentList.filter(x=>x.tag==='Stock not in').map(x=>({...x,tone:'red'})),...sendRows,...urgentList.map(x=>({...x,tag:x.tag||'Urgent',tone:'red'})),...online.map(j=>it(j,'Quote accepted online, arrange the order','Accepted','green')),...previews.price.map(x=>({...x,tag:'To price',tone:'blue',price:true})),...previews.send.map(x=>x.tag==='Quote'?{...x,tag:'Send quote'}:x),...previews.follow,...previews.attention]);
-    const trow=x=>h('button',{type:'button',class:'dz-row',onclick:()=>x.open?x.open():x.sec?select('all',x.sec):x.price?openToPrice(x.j.id):openSheet(x.j.id)},h('span',{class:'tc-tag '+x.tone,text:x.tag}),h('span',{class:'dz-who'},h('b',{text:x.title||who(x.j)}),h('small',{text:x.sub})),h('i',{text:'›'}));
+    const trow=x=>h('button',{type:'button',class:'dz-row',onclick:()=>x.open?x.open():x.sec?select('all',x.sec):x.price?openToPrice(x.j.id):openSheet(x.j.id)},h('span',{class:'tc-tag '+x.tone,text:x.tag}),h('span',{class:'dz-who'},h('b',{text:x.title||who(x.j)}),h('small',{text:[x.sub,x.j&&L.salesperson(x.j).name?'Sales: '+L.salesperson(x.j).name:''].filter(Boolean).join(' · ')})),h('i',{text:'›'}));
     const tile=(cls,title,sub,fn)=>h('button',{type:'button',class:'dz-tile '+cls,onclick:fn},h('b',{text:title}),h('span',{text:sub}));
     const dayList=(d,label)=>{const ev=eventsOn(d);return h('div',{class:'dz-dayl'},h('h3',{text:label}),ev.length?ev.map(e=>h('button',{type:'button',class:'wk-ev '+e.k,onclick:()=>openSheet(e.j.id)},h('b',{text:e.title}),h('span',{text:e.sub.filter(Boolean).join(' · ')}))):h('p',{text:'Nothing booked'}));};
     /* quiet rows: each one is only there while it has something in it */
@@ -3098,7 +3111,7 @@ VIEWS.today = function(){
         h('div',{id:'stockArrived'},h('h3',{},'Arrived in the last week · '+arrivedStock.length),arrivedStock.length?arrivedStock.slice(0,5).map(cameRow):h('p',{class:'tc-none',text:'Nothing booked in for a customer this week.'}))));
     /* a customer pressed Accept on their quote: said first, in plain words, until the shop arranges the order */
     const acceptedRows=online.slice().sort((a,b)=>String(b.customerAcceptance.at).localeCompare(String(a.customerAcceptance.at))).map(j=>{const q=L.quoteOf(j),fit=L.quoteParts(q).fit.length>0,mobile=(j.customer||{}).phone||'';
-      return h('div',{class:'banner ok accepted-online'},h('div',{class:'grow'},h('h3',{text:'✓ '+((j.customer||{}).name||'A customer')+' has accepted their quote'}),h('p',{text:'Accepted online '+whenText(j.customerAcceptance.at)+' · '+L.quoteRef(j,q)+' · '+L.money(L.quoteParts(q).total)+'. They have been told the shop will be in touch soon'+(fit?' with fitting dates':'')+'.'}),h('p',{style:'font-weight:700',text:'Ring them'+(mobile?' on '+mobile:'')+(fit?' to take the materials payment and agree the fitting date.':' to take payment and arrange the order.')})),btn('Open the job',()=>openSheet(j.id),'pri'));});
+      return h('div',{class:'banner ok accepted-online'},h('div',{class:'grow'},h('h3',{text:'✓ '+((j.customer||{}).name||'A customer')+' has accepted their quote'}),h('p',{text:'Accepted online '+whenText(j.customerAcceptance.at)+' · '+L.quoteRef(j,q)+' · '+L.money(L.quoteParts(q).total)+'. They have been told the shop will be in touch soon'+(fit?' with fitting dates':'')+'.'}),h('p',{style:'font-weight:700',text:(L.salesperson(j).name?L.salesperson(j).name+'’s customer. ':'')+'Ring them'+(mobile?' on '+mobile:'')+(fit?' to take the materials payment and agree the fitting date.':' to take payment and arrange the order.')})),btn('Open the job',()=>openSheet(j.id),'pri'));});
     body.replaceChildren();add(body,[h('div',{class:'ft-hero'},banners(),acceptedRows.length?h('div',{id:'acceptedOnline',class:'sec'},acceptedRows):null,
         h('div',{class:'head'},h('div',{},h('p',{class:'ft-date',text:long}),h('h1',{text:'What do you need?'}))),approval?h('div',{class:'ft-links'},approval):null,
         h('div',{class:'dz-tiles'},tile('t-red','New quote','Customer in the shop',()=>saleDialog()),tile('t-amber','Book a measure','Send the estimator out',()=>measureDialog()),tile('t-teal','Find stock','What we have and where it is',()=>stockSearchPage()),tile('t-blue','Find a customer','Every quote and job on record',()=>findCustomerDialog()))),
@@ -3785,6 +3798,7 @@ function drawSheet(){
 
   const custCard = h('div', {class:'card'}, h('h3', {}, 'Customer'),
     h('dl', {class:'kv'},
+      L.salesperson(job).name ? h('dt', {text:'Salesperson'}) : null, L.salesperson(job).name ? h('dd', {id:'sheetSales', style:'font-weight:700', text:L.salesperson(job).name}) : null,
       h('dt', {text:'Phone'}), h('dd', {text:c.phone || 'None given'}),
       h('dt', {text:'Email'}), h('dd', {text:c.email || 'None given'}),
       h('dt', {text:'Address'}), h('dd', {text:[c.address, c.postcode].filter(Boolean).join(', ') || 'None given'}),
@@ -5350,6 +5364,7 @@ function measureDialog(lead=null){
   if(!lead?.customer)lead=null;
   if (!needDb()) return;
   const s = sayer(); let kind = 'measure', slot = '', shopifyId = '', busy = false;
+  const salesBy = h('input', {class:'in', id:'mSalesBy', type:'text', placeholder:'Your first name', value:myName(), autocomplete:'off'});
   const inp = (id, type, ph) => h('input', {class:'in', id:id, type:type, placeholder:ph || ''});
   const post = inp('mPost', 'text', 'G81 1XP'), name = inp('mName', 'text', 'Full name'), phone = inp('mPhone', 'tel', 'Mobile'), email = inp('mEmail', 'email', 'Optional'), addr = inp('mAddr', 'text', 'Street and town');
   const who = diaryPicker('mWho', '', () => { area.refresh(); dayPick.refresh(); showClash(); }), date = inp('mDate', 'date'); date.min = L.todayISO();
@@ -5415,6 +5430,7 @@ function measureDialog(lead=null){
       sizeCheck:kind === 'subfloor' ? 'fitter' : 'estimator', rooms:{}, pre:pre};
     if(travelCheck){job.travelCheck=travelCheck;if(travelCheck.roadMiles>20){job.travelReview={state:'pending',requestedVisits:pre,requestedAt:now,requestedBy:S.me.id};job.pre={};}}
     if(lead){job.leadId=lead.id;job.test=lead.test===true;}
+    if (salesBy.value.trim()){ job.salesperson = {name:salesBy.value.trim(), at:now}; myName(salesBy.value.trim()); }
     if (bf.rooms.length || bf.choices.length || bf.also.length) job.brief = Object.assign(bf, {at:now, by:S.me.id || ''});
     try { await createJob(id, job, (job.travelReview?'Approval requested; proposed visit: ':L.PRE_KINDS[kind]+' booked for ') + L.fmtDay(date.value) + (slot ? ' ' + slot : '') + ' with ' + p + '. Nothing ordered yet' + (L.briefLine(job) ? '. ' + L.briefLine(job) : '')); closeModal(); if (job.travelReview) toast('Sent to David for approval — no measure booked'); else measureBookedBox({kind:kind, date:date.value, who:p, name:name.value.trim(), email:email.value.trim(), phone:phone.value.trim()}); }
     catch (e){ busy = false; go.disabled = false; dbFail(e); }
@@ -5425,7 +5441,7 @@ function measureDialog(lead=null){
     h('div', {class:'card'}, h('h3', {}, 'Whose diary'), h('p', {class:'small muted', text:'Pick who this is for first. The postcode check below then looks at their diary.'}), who.node),
     h('div', {class:'card tight'}, h('h3', {}, 'Where and when'), area.node, dayPick.node, clash),
     h('div', {class:'card'}, h('h3', {}, 'Customer'), shopOK() ? [custFind, custRes, linked] : null,
-      h('div', {class:'grid2'}, field('Name', name), field('Phone', phone)), h('div', {class:'grid2'}, field('Email', email), field('Address', addr)), field('Notes for whoever goes', notes)),
+      h('div', {class:'grid2'}, field('Name', name), field('Phone', phone)), h('div', {class:'grid2'}, field('Email', email), field('Address', addr)), field('Notes for whoever goes', notes), field('Your name', salesBy), h('p', {class:'small muted', text:'You stay this customer’s salesperson from the measure to the fitting.'})),
     s.box), [btn('Cancel', closeModal), go]));
 }
 /* a plain "that's booked" for whoever took the booking: what was booked and what the customer gets next. Nothing to fill in. */
