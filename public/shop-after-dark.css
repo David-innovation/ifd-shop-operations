@@ -371,3 +371,21 @@
  button.row .who,button.row .sub{overflow-wrap:break-word;word-break:normal}
  button.row .meta{flex-wrap:wrap}button.row .chip{white-space:normal;max-width:100%;text-align:left;border-radius:12px}
 }
+
+/* Needs doing in the same dark tiles as the stock and owner sections, and no grey page behind them (David, 12 Dec 2026) */
+@media screen{
+ .simple-today.ft-board{background:#171a21}
+ .ft-board .ft-week.dz-todo{background:#20242d;color:#fff;border-radius:16px;border-top:4px solid #DA181C}
+ .ft-board .dz-todo h2{color:#fff}
+ .ft-board .dz-todo .dz-row{background:#171a21;color:#fff;border:0;border-left:4px solid #DA181C;border-radius:12px;margin-top:8px;padding:12px 12px 12px 10px}
+ .ft-board .dz-todo .dz-row:hover{background:#262b36}
+ .ft-board .dz-todo .dz-row:has(.tc-tag.amber){border-left-color:#f2a007}
+ .ft-board .dz-todo .dz-row:has(.tc-tag.green){border-left-color:#16a34a}
+ .ft-board .dz-todo .dz-row:has(.tc-tag.blue){border-left-color:#1f5fd6}
+ .ft-board .dz-todo .dz-who small{color:#9aa0ad}
+ .ft-board .dz-todo .dz-row i{color:#6b7280}
+ .ft-board .dz-todo .dz-row .tc-tag{width:auto;min-width:84px;border-radius:6px;font-size:10.5px;padding:5px 8px}
+ .ft-board .dz-todo .tc-none,.ft-board .dz-todo .tc-more{background:transparent;color:#9aa0ad;border-color:#2c313c}
+ .ft-board .dz-todo>.btn{background:transparent;color:#fff;border:1px solid #3a3f4d;border-radius:10px}
+ @media(max-width:700px){.ft-board .dz-todo .dz-row{flex-wrap:wrap;gap:8px 12px}.ft-board .dz-todo .dz-row .tc-tag{order:-1}.ft-board .dz-todo .dz-who{flex:1 1 70%}}
+}
