@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clear trial jobs | Floor Pilot</title>
+<style>body{margin:0;background:#1c1f27;color:#fff;font:17px/1.45 system-ui}main{max-width:820px;margin:auto;padding:20px}a{color:#fff}.job{display:flex;gap:14px;align-items:center;padding:12px 14px;border:1px solid #3a3f4d;border-radius:10px;margin:8px 0;background:#252934}.job.keep{border-color:#2e9e5b;background:#1f3a2b}.job input{width:26px;height:26px}.job small{color:#bbb;display:block}.tag{margin-left:auto;font-weight:700;font-size:14px;padding:3px 10px;border-radius:99px;background:#b81734}.keep .tag{background:#2e7d4f}#bar{position:sticky;bottom:0;background:#111;padding:16px;border-top:2px solid #b81734;margin-top:18px}input[type=text]{font:inherit;padding:12px;border-radius:8px;border:1px solid #666;background:#1e212a;color:#fff;width:160px}button{font:inherit;font-weight:700;padding:13px 20px;border:0;border-radius:8px;background:#b81734;color:#fff;cursor:pointer}button:disabled{opacity:.5}#msg{white-space:pre-wrap;font-weight:700}</style>
+<main><p><a href="/">Back to Floor Pilot</a></p><h1>Clear trial jobs</h1>
+<p>Tick the real jobs to keep. Every job left unticked is removed for good. A backup of every record is emailed to you first, and if that backup cannot be sent nothing is removed.</p>
+<p id="msg" role="status"></p><div id="jobs"></div>
+<div id="bar"><p id="sum"></p><label>Type CLEAR to confirm <input type="text" id="word" autocomplete="off"></label> <button id="go">Remove the unticked jobs</button></div></main>
+<script>
+const $=x=>document.getElementById(x),KEEP=['M-B80KH','M-BSMRM'];let jobs=[];
+const gbp=n=>'£'+Number(n).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+function draw(){const box=$('jobs');box.replaceChildren();for(const j of jobs){const l=document.createElement('label');l.className='job'+(j.keep?' keep':'');const c=document.createElement('input');c.type='checkbox';c.checked=j.keep;c.onchange=()=>{j.keep=c.checked;draw();};
+ const t=document.createElement('div');const b=document.createElement('b');b.textContent=(j.customer||'No name')+(j.ref?', '+j.ref:'');const s=document.createElement('small');s.textContent=[j.status,j.sales?'Sales: '+j.sales:'',j.total?gbp(j.total):'',j.at?new Date(j.at).toLocaleDateString('en-GB'):'',j.test?'Marked as a test':''].filter(Boolean).join(' · ');t.append(b,s);
+ const g=document.createElement('span');g.className='tag';g.textContent=j.keep?'Keep':'Remove';l.append(c,t,g);box.append(l);}
+ const k=jobs.filter(j=>j.keep).length;$('sum').textContent='Keeping '+k+(k===1?' job':' jobs')+'. Removing '+(jobs.length-k)+'.';}
+async function load(){const r=await fetch('/api/clear-trial'),d=await r.json();if(!r.ok){$('msg').textContent=d.error?.message||'Could not load the jobs.';return;}jobs=d.jobs.map(j=>({...j,keep:KEEP.includes(String(j.ref).toUpperCase())}));draw();}
+$('go').onclick=async()=>{const keep=jobs.filter(j=>j.keep).map(j=>j.id),n=jobs.length-keep.length;if(!keep.length){$('msg').textContent='Tick at least one job to keep.';return;}
+ $('go').disabled=true;$('msg').textContent='Emailing the backup, then removing '+n+' jobs. Please wait.';
+ try{const r=await fetch('/api/clear-trial',{method:'POST',headers:{'content-type':'application/json','x-ifd':'1'},body:JSON.stringify({keep,expect:n,confirm:$('word').value})}),d=await r.json();if(!r.ok)throw Error(d.error?.message||'Nothing was removed.');
+  $('msg').textContent='Done. Removed '+d.removed+' trial jobs and kept '+d.kept+'. The backup was emailed first.'+(d.deliveries.length?'\n'+d.deliveries.length+' deliveries still mention a removed job: check them on the Deliveries page.':'');$('word').value='';await load();}
+ catch(e){$('msg').textContent=e.message;}finally{$('go').disabled=false;}};
+load();
+</script></html>

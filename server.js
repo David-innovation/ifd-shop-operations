@@ -35,6 +35,7 @@ function create(opts){
   const rollEnds=require('./lib/roll-ends').make({st,shop,now,broadcast,ranges:()=>require('./lib/supplier-ranges').list()});
   const trade=require('./lib/trade').make({dataDir,now,mailer});
   /* nightly records and pictures, emailed off the hosting; owner page at /backups */
+  const trialClear={list:u=>tc().list(u),clear:(u,b)=>tc().clear(u,b)},tc=()=>require('./lib/trial-clear').make({st,backup,broadcast});
   const backupTo=env.BACKUP_TO||'david@innovationflooringdirect.com',backup=require('./lib/backup').make({st,dataDir,mailer,now,log,to:backupTo,version:VERSION,publicUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com',onSave:()=>broadcast('settings')});
   if(restored)st.audit('system','backup restored','');
   /* "keep me signed in on this computer": a remembered sign-in lasts a year and every day it is used pushes that on */
@@ -412,6 +413,8 @@ function create(opts){
       res.setHeader('set-cookie',[res.getHeader('set-cookie'),'ifd_trial=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'+(secure?'; Secure':'')]);return send(res,200,{ok:true,enabled:true});
     }
     res.financeRestricted=user.role!=='owner';
+    /* owner: clear the trial jobs, keeping the ones ticked; a backup is emailed first */
+    if(p==='/clear-trial'||p==='/api/clear-trial'){if(user.role!=='owner')return fail(res,403,'forbidden','Owner access only.');try{if(p==='/clear-trial'&&req.method==='GET')return page(res,pub('clear-trial.html'));if(req.method==='GET')return send(res,200,trialClear.list(user));if(req.method==='POST')return send(res,200,await trialClear.clear(user,await readJson(req)));}catch(e){if(e&&e.code==='trial_clear')return fail(res,e.status||409,'trial_clear',e.message);throw e;}return fail(res,405,'method','Not allowed.');}
     if(p==='/backups'||p==='/api/backup'||p.startsWith('/api/backup/')){
       if(user.role!=='owner')return fail(res,403,'forbidden','Owner access only.');
       if(p==='/backups'&&req.method==='GET')return page(res,pub('backups.html'));
