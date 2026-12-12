@@ -72,8 +72,9 @@ function create(opts){
     if (typeof body === 'object' && !Buffer.isBuffer(body)){ body = JSON.stringify(res.financeRestricted?financePrivacy.redact(body):body); h['content-type'] = 'application/json; charset=utf-8'; }
     res.writeHead(status, h); res.end(body);
   }
-  const page = (res, html, status) => send(res, status || 200, html, {'content-type':'text/html; charset=utf-8',
-    'content-security-policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
+  /* a page may only be shown inside another Floor Pilot page when it says so (the sales label preview) */
+  const page = (res, html, status, framable) => send(res, status || 200, html, Object.assign({'content-type':'text/html; charset=utf-8',
+    'content-security-policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors "+(framable?"'self'":"'none'")+"; base-uri 'none'; form-action 'self'"},framable?{'x-frame-options':'SAMEORIGIN'}:{}));
   const fail = (res, status, code, message) => send(res, status, {error:{code:code, message:message}});
   function readBody(req, limit){
     return new Promise((resolve, reject) => {
@@ -357,8 +358,8 @@ function create(opts){
       if(!shopUser)return fail(res,403,'forbidden','Only shop staff can print sales labels.');
       try{const q=Object.fromEntries(url.searchParams);
         /* a roll end label is printed from the stock list, never from what is typed into the address: the code decides what it says */
-        if(q.kind==='rollend'){const r=rollEnds.label(user,q.code);return page(res,require('./lib/sales-label').render({kind:'rollend',code:r.code,name:r.name,colour:r.colour,len:r.length,wid:r.width,rrp:r.rrp,price:r.price}));}
-        return page(res,require('./lib/sales-label').render(q));}catch(e){if(e&&e.code==='sales_label')return fail(res,400,'sales_label',e.message);if(e&&e.code==='roll_end')return fail(res,e.status||409,'roll_end',e.message);throw e;}
+        if(q.kind==='rollend'){const r=rollEnds.label(user,q.code);return page(res,require('./lib/sales-label').render({kind:'rollend',code:r.code,name:r.name,colour:r.colour,len:r.length,wid:r.width,rrp:r.rrp,price:r.price,preview:q.preview}),200,true);}
+        return page(res,require('./lib/sales-label').render(q),200,true);}catch(e){if(e&&e.code==='sales_label')return fail(res,400,'sales_label',e.message);if(e&&e.code==='roll_end')return fail(res,e.status||409,'roll_end',e.message);throw e;}
     }
     if(p==='/cutting-plan'&&req.method==='GET'){
       if(!shopUser)return fail(res,403,'forbidden','Only shop staff can print warehouse cutting plans.');

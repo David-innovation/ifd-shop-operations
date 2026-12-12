@@ -38,6 +38,10 @@ const OUT = process.argv[2] || process.env.SHOTS || '';
   await modal.getByRole('button', {name:'Make a sales label', exact:true}).click(); await page.waitForSelector('#salesLabelForm');
   assert.equal(await page.inputValue('#labelName'), 'Sirius'); assert.match(await modal.innerText(), /The price and RRP come from what David has uploaded and cannot be changed here/);
   assert.equal(await modal.locator('#salesLabelForm input[type=number]').count(), 0, 'no price box to type in');
+  /* the box shows how the label will look, and the preview follows what is typed */
+  { const f = page.frameLocator('#labelPreview'); await f.locator('#label').waitFor(); assert.match(await f.locator('#label').innerText(), /SIRIUS/i); assert.equal(await f.locator('.tools').count(), 0, 'no print bar in the preview');
+    await page.fill('#labelLine', 'Soft as you like'); await page.waitForFunction(() => /Soft/.test(document.querySelector('#labelPreview').src)); await f.locator('#line', {hasText:'Soft as you like'}).waitFor({timeout:10000});
+    if (OUT){ await page.waitForTimeout(1200); await modal.locator('.dialog, > *').first().screenshot({path:path.join(OUT, '0-label-box-preview.png')}); } await page.fill('#labelLine', 'You can clean it with bleach'); }
   await page.fill('#labelLine', 'Thick, warm and you can clean it with bleach');
   await page.fill('#labelDetails', 'Deep frisé carpet with an 18 mm pile. 20 year stain and wear warranty. 12 colours, 3, 4 and 5 m wide.');
   let label = await popup(() => modal.getByRole('button', {name:'Make the label', exact:true}).click());
@@ -58,6 +62,7 @@ const OUT = process.argv[2] || process.env.SHOTS || '';
   assert.equal(app.rollEnds.find(owner, '').length, 0, 'nothing goes on stock until the label is right');
   await page.fill('#reRrp', '367.90'); t = await page.locator('#reSum').innerText(); assert.match(t, /The piece is 2\.30 × 4\.00 m\. The customer saves £217\.90, 59% off\./); assert.doesNotMatch(t, /m²/);
   await modal.getByRole('button', {name:'Make the label', exact:true}).click(); await page.waitForSelector('#rollEndMade');
+  { const f = page.frameLocator('#labelPreview'); await f.locator('#code').waitFor(); assert.equal(await f.locator('#code').innerText(), 'RE-000001'); if (OUT){ await page.waitForTimeout(1200); await modal.locator('.dialog, > *').first().screenshot({path:path.join(OUT, '5b-roll-end-box-preview.png')}); } }
   assert.equal(await page.locator('#rollEndCode').innerText(), 'RE-000001'); t = await modal.innerText();
   for (const want of [/Roll end RE-000001 is on shop stock/, /Sirius, Linen · 2\.30 m × 4\.00 m/, /£150\.00\s+price now/i, /To sell it, search RE-000001 or its name in a sale\. Saving that sale takes it off shop stock/]) assert.match(t, want);
   if (OUT) await modal.locator('.dlg').screenshot({path:path.join(OUT, '5-roll-end-on-stock.png')});

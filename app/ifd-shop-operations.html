@@ -3691,17 +3691,21 @@ function stockColourGroups(products){
    shop stock with a code, and the code is printed on the label: that code, or the piece's name, is what the shop searches
    to sell it. Both labels open as an A5 page to print. */
 function labelUrl(q){ return '/sales-label?' + Object.keys(q).filter(k => q[k] !== '' && q[k] != null).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(q[k])).join('&'); }
+/* how the label will look, inside the box, before it is printed */
+function labelPreview(q){ return h('iframe', {class:'labelprev', id:'labelPreview', title:'How the label will look', src:labelUrl(Object.assign({}, q, {preview:'1'})), style:'width:281px;height:400px;border:0;display:block;margin:6px auto 0;box-shadow:0 2px 10px rgba(0,0,0,.4);background:#fff'}); }
 function openLabel(q){ const a = h('a', {href:labelUrl(q), target:'_blank', rel:'noopener'}); document.body.append(a); a.click(); a.remove(); }
 function salesLabelDialog(d){
   const s = sayer(), inp = (id, value, max) => h('input', {class:'in', id:id, type:'text', value:value || '', maxlength:max, autocomplete:'off'});
   const name = inp('labelName', d.name, 40), line = inp('labelLine', d.line, 70), details = h('textarea', {class:'in', id:'labelDetails', rows:3, maxlength:150}); details.value = d.details || '';
   const save = d.rrp > d.price ? L.round2(d.rrp - d.price) : 0;
+  const q = () => ({kind:'product', name:name.value.trim() || d.name || 'Name', line:line.value.trim(), details:details.value.trim(), price:d.price, rrp:d.rrp || '', where:d.carpet ? '' : 'down'}), prev = labelPreview(q());
+  let t; [name, line, details].forEach(x => x.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { prev.src = labelUrl(Object.assign(q(), {preview:'1'})); }, 500); }));
   openModal(dlg('Sales label', h('div', {class:'sec', id:'salesLabelForm'},
     h('div', {class:'figs'}, h('div', {class:'fig'}, h('b', {class:'num', text:L.money(d.price)}), h('small', {text:'our price per m²'})), d.rrp ? h('div', {class:'fig'}, h('b', {class:'num', text:L.money(d.rrp)}), h('small', {text:'RRP per m²'})) : null, save ? h('div', {class:'fig'}, h('b', {class:'num', text:L.money(save)}), h('small', {text:'saving per m²'})) : null),
     h('p', {class:'small muted', text:(d.from ? d.from + '. ' : '') + 'The price and RRP come from what David has uploaded and cannot be changed here.' + (d.rrp ? '' : ' There is no RRP on file for this one, so the label shows the price without a saving.')}),
-    field('Name on the label', name), field('Selling line, in yellow under the name', line), field('Details under it', details), s.box),
+    field('Name on the label', name), field('Selling line, in yellow under the name', line), field('Details under it', details), h('p', {class:'small', style:'font-weight:700;margin-top:8px', text:'How it will look'}), prev, s.box),
     [btn('Not now', closeModal), btn('Make the label', () => { if (!name.value.trim()){ s.say('Put the name on the label.', true); return; }
-      openLabel({kind:'product', name:name.value.trim(), line:line.value.trim(), details:details.value.trim(), price:d.price, rrp:d.rrp || '', where:d.carpet ? '' : 'down'}); }, 'pri')]));
+      openLabel(Object.assign(q(), {name:name.value.trim()})); }, 'pri')]));
 }
 /* roll ends on shop stock that match what was typed: a code, or words from the name and colour */
 async function rollEndsFor(text, all){
@@ -3716,7 +3720,7 @@ function rollEndMade(r){
     h('div', {class:'figs'}, h('div', {class:'fig'}, h('b', {class:'num', id:'rollEndCode', text:r.code}), h('small', {text:'stock code'})), h('div', {class:'fig'}, h('b', {class:'num', text:L.money(r.price)}), h('small', {text:'price now'})), h('div', {class:'fig'}, h('b', {class:'num', text:L.money(r.rrp)}), h('small', {text:'RRP'}))),
     h('p', {}, h('b', {text:L.rollEndText(r)}), ' · ' + L.rollEndSize(r)),
     h('p', {text:'Print the label and put it on the piece. The code is on the label.'}),
-    h('p', {class:'small muted', text:'To sell it, search ' + r.code + ' or its name in a sale. Saving that sale takes it off shop stock. Until then it counts in the shop’s stock.'})),
+    h('p', {class:'small muted', text:'To sell it, search ' + r.code + ' or its name in a sale. Saving that sale takes it off shop stock. Until then it counts in the shop’s stock.'}), labelPreview({kind:'rollend', code:r.code})),
     [btn('Close', closeModal), rollEndLabelLink(r.code, 'Print the label', 'pri')]));
   if (S.view === 'stock' && S.runStockSearch && String(S.ui.stockQ || '').trim().length >= 2) S.runStockSearch();
 }
