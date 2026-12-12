@@ -361,3 +361,13 @@
  @media(max-width:900px){.ft-board .dz-ogrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  @media(max-width:700px){.ft-board .ft-stock,.ft-board .dz-owner2{margin-left:12px;margin-right:12px}}
 }
+
+/* Lists on a phone: the name and details get the full width; the status chip drops underneath instead of squeezing
+   the text into a narrow column (David, 12 Dec 2026) */
+@media screen and (max-width:700px){
+ button.row{flex-wrap:wrap;align-items:flex-start}
+ button.row>.grow{flex:1 1 calc(100% - 90px);min-width:0}
+ button.row>.end{flex:1 1 100%;display:flex;justify-content:flex-start;padding-left:78px}
+ button.row .who,button.row .sub{overflow-wrap:break-word;word-break:normal}
+ button.row .meta{flex-wrap:wrap}button.row .chip{white-space:normal;max-width:100%;text-align:left;border-radius:12px}
+}
