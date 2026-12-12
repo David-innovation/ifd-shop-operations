@@ -1673,6 +1673,14 @@ window.IFDLogic = (function(){
     });
     return out;
   }
+  /* ---------- a job that is only a measure so far ----------
+     Until the customer has said yes there is nothing to fit, so nothing about installation days, stock, money or
+     sign-off belongs on the screen. While the measure itself is still to be done, the job is the customer, the visit
+     and what the visit is for, and nothing else. */
+  function preSale(job){ return !!job && job.status === 'open' && !job.accepted && !linesOf(job).length; }
+  function measureVisit(job){ return preOf(job).filter(function(v){ return v.status === 'booked' && (v.kind === 'measure' || v.kind === 'both'); })[0] || null; }
+  function visitWord(kind){ return kind === 'subfloor' ? 'subfloor inspection' : kind === 'template' ? 'template visit' : kind === 'gripfill' ? 'Gripfill visit' : 'measure'; }
+  function measurePending(job){ return preSale(job) && !quotesOf(job).length && !!measureVisit(job) && !preOf(job).some(function(v){ return v.status === 'done'; }); }
   /* ---------- measures go in as soon as possible ----------
      A customer left waiting a week for a measure has a week to shop around. Every measure and subfloor check is booked
      for the soonest day, and never more than this many days ahead without the screen saying so. */
@@ -2231,7 +2239,7 @@ window.IFDLogic = (function(){
     levelFigures:levelFigures, isRoll:isRoll, unitFor:unitFor, fmtQty:fmtQty, ppmOf:ppmOf, rrpOf:rrpOf, rollPrice:rollPrice,
     linesOf:linesOf, stockLines:stockLines, payList:payList, paidOf:paidOf, balanceOf:balanceOf, shopTotal:shopTotal, creditOf:creditOf, fitterPaid:fitterPaid, fitterOwed:fitterOwed, owedText:owedText, receiptMessage:receiptMessage, fitterDue:fitterDue, quoteFitting:quoteFitting, longDay:longDay,
     MSG_STATE:MSG_STATE, MSG_TONE:MSG_TONE, MSG_KIND:MSG_KIND, msgsOf:msgsOf, msgWent:msgWent, msgWhen:msgWhen, msgsFor:msgsFor, msgFailed:msgFailed, msgText:msgText, bookingSnap:bookingSnap, confirmLast:confirmLast, confirmChanges:confirmChanges, confirmState:confirmState, confirmMessage:confirmMessage, confirmText:confirmText, confirmSubject:confirmSubject, confirmRevNo:confirmRevNo, bookingRev:bookingRev, snapChanges:snapChanges, cuttingInputKey:cuttingInputKey, cuttingApproved:cuttingApproved, underlayArea:underlayArea, cutSize:cutSize, prepNotes:prepNotes, preparationEstimate:preparationEstimate,preparationNotice:preparationNotice,subfloorNotice:subfloorNotice, arrivalLine:arrivalLine, receiptSubject:receiptSubject, receiptText:receiptText, accUnits:accUnits, accUnit:accUnit,
-    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, saleAsked:saleAsked, saleAnswers:saleAnswers, isPrepLabour:isPrepLabour, prepStock:prepStock, PREP_STOCK:PREP_STOCK, salesperson:salesperson, MEASURE_WITHIN_DAYS:MEASURE_WITHIN_DAYS, daysAhead:daysAhead, measureTooFar:measureTooFar, measureWaitNote:measureWaitNote, giveOut:giveOut, gripperPieces:gripperPieces, packStrips:packStrips, gripperNeed:gripperNeed, doorways:doorways, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
+    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, saleAsked:saleAsked, saleAnswers:saleAnswers, isPrepLabour:isPrepLabour, prepStock:prepStock, PREP_STOCK:PREP_STOCK, salesperson:salesperson, preSale:preSale, visitWord:visitWord, measureVisit:measureVisit, measurePending:measurePending, MEASURE_WITHIN_DAYS:MEASURE_WITHIN_DAYS, daysAhead:daysAhead, measureTooFar:measureTooFar, measureWaitNote:measureWaitNote, giveOut:giveOut, gripperPieces:gripperPieces, packStrips:packStrips, gripperNeed:gripperNeed, doorways:doorways, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
     canConfirmDiary:canConfirmDiary, canComplete:canComplete, hasShopifyDocs:hasShopifyDocs, warningsOf:warningsOf, searchJobs:searchJobs,
     needsArrival:needsArrival, arrivalConfirmed:arrivalConfirmed, arrivalState:arrivalState, triesOf:triesOf, visitsOf:visitsOf, BACK_REASONS:BACK_REASONS, backsOf:backsOf, backOpen:backOpen, backReason:backReason,
     FEATURE_STRIPS:FEATURE_STRIPS, featureStripItems:featureStripItems, PREMIUM_BAR_TYPES:PREMIUM_BAR_TYPES, PREMIUM_BAR_COLOURS:PREMIUM_BAR_COLOURS, PREMIUM_BARS:PREMIUM_BARS, barItems:barItems, supplierMissing:supplierMissing, supplierRisk:supplierRisk, stockAlarm:stockAlarm, STOCK_ALARM_DAYS:STOCK_ALARM_DAYS, supplierLead:supplierLead, BAR_KINDS:BAR_KINDS, specOf:specOf, specBars:specBars, toPrice:toPrice, quoted:quoted, CHASE_DAYS:CHASE_DAYS, CHASE_OUT:CHASE_OUT, quoteSent:quoteSent, chasesOf:chasesOf, quoteWait:quoteWait, quoteStage:quoteStage, orderNeeded:orderNeeded, onOrder:onOrder, cutsOf:cutsOf, toCut:toCut, quotesOf:quotesOf, quoteOf:quoteOf, quoteLines:quoteLines, quoteTotal:quoteTotal, quoteMessage:quoteMessage, quoteText:quoteText, quoteSubject:quoteSubject, quoteRef:quoteRef, quoteParts:quoteParts, quoteFeeNotice:quoteFeeNotice, fittingPackage:fittingPackage, jobFees:jobFees, wordsOf:wordsOf, DEFAULT_TERMS:DEFAULT_TERMS, DEFAULT_PREP:DEFAULT_PREP, quoteRows:quoteRows, PRICE_DEFAULTS:PRICE_DEFAULTS, PRICE_FIELDS:PRICE_FIELDS, PRICE_PLAIN:PRICE_PLAIN, priceList:priceList, discountsOf:discountsOf, floorKind:floorKind, choiceOf:choiceOf, woodRooms:woodRooms, catalogue:catalogue, roomUnderlays:roomUnderlays, packPlan:packPlan, packSignature:packSignature, covClash:covClash, discounted:discounted, isFitting:isFitting, hasSize:hasSize, firstName:firstName, lastFindings:lastFindings, HSL_RE:HSL_RE, hslOf:hslOf, hslArea:hslArea, hslText:hslText, stairRun:stairRun, carpetPlan:carpetPlan, roomWidths:roomWidths, planFor:planFor, carpetGroups:carpetGroups, supplyPlan:supplyPlan, cutPlanSignature:cutPlanSignature, CUT_EXTRA:CUT_EXTRA, pricingOf:pricingOf, saleMissing:saleMissing,
@@ -3322,7 +3330,7 @@ VIEWS.diary = function(){
       const pre = visits.filter(x => x.v.date === d).sort((a, b) => String(a.v.slot).localeCompare(String(b.v.slot)));
       const count = [mine.length ? mine.length + (mine.length === 1 ? ' job' : ' jobs') : '', pre.length ? pre.length + (pre.length === 1 ? ' visit' : ' visits') : ''].filter(Boolean).join(', ');
       const offHere = cur ? isOff(cur, d) : false, offWho = cur ? [] : Object.keys(S.off).filter(n => isOff(n, d)).sort();
-      const col = h('div', {class:'day' + (d === t ? ' today' : '') + (offHere ? ' off' : '')}, h('header', {}, L.fmtDay(d), h('small', {text:count})));
+      const col = h('div', {class:'day' + (d === t ? ' today' : '') + (offHere ? ' off' : '')}, h('header', {}, h('button', {type:'button', class:'dayopen', 'data-day':d, 'aria-label':'Open ' + L.fmtDay(d) + ' in full', onclick:() => diaryDayDialog(d, cur)}, L.fmtDay(d), h('small', {text:count}), h('span', {class:'dayopen-go', text:'Open day ›'}))));
       if (offHere) col.append(h('div', {class:'dayoff'}, h('b', {text:cur + ' cannot work'}), offNote(cur, d) ? h('span', {class:'small', text:offNote(cur, d)}) : null));
       if (offWho.length) col.append(h('div', {class:'dayoff small', text:'Cannot work: ' + offWho.join(', ')}));
       pre.forEach(x => col.append(preCard(x.job, x.v)));
@@ -3810,7 +3818,7 @@ function drawSheet(){
   const custCard = h('div', {class:'card'}, h('h3', {}, 'Customer'),
     h('dl', {class:'kv'},
       L.salesperson(job).name ? h('dt', {text:'Salesperson'}) : null, L.salesperson(job).name ? h('dd', {id:'sheetSales', style:'font-weight:700', text:L.salesperson(job).name}) : null,
-      h('dt', {text:'Phone'}), h('dd', {text:c.phone || 'None given'}),
+      h('dt', {text:'Phone'}), c.phone ? h('dd', {}, h('a', {href:'tel:' + String(c.phone).replace(/[^\d+]/g, ''), style:'font-weight:700', text:c.phone})) : h('dd', {text:'None given'}),
       h('dt', {text:'Email'}), h('dd', {text:c.email || 'None given'}),
       h('dt', {text:'Address'}), h('dd', {text:[c.address, c.postcode].filter(Boolean).join(', ') || 'None given'}),
       job.quoteRef ? h('dt', {text:'Quote'}) : null, job.quoteRef ? h('dd', {text:job.quoteRef}) : null),
@@ -3971,8 +3979,81 @@ function drawSheet(){
       backCard, warns.filter(w => !(bo && w.text.indexOf('Sent back by ') === 0) && !(confirmBanner && /^(Fitting confirmation not sent|Needs reconfirmation)/.test(w.text))).map(w => h('div', {class:'banner ' + w.tone}, h('p', {text:w.text}))),
       L.roomsOf(job).some(r=>(L.specOf(r)||{}).floor==='carpet') ? cuttingCard(job) : null, h('a',{class:'btn',href:'/job-layout?job='+encodeURIComponent(job.id),target:'_blank',rel:'noopener',text:'View / print connected room layout'}), job.measureHandover ? h('div',{class:'card'},h('h3',{text:'Estimator job package — review price & email'}),h('p',{text:'Measurements, room plans, products, accessories, preparation notes and customer signature are saved together below. Next: review the price and email the branded quote. The cutting plan and exact accessory amounts are worked out automatically.'}),btn('Review price & email quote',()=>quoteDialog(job),'pri'),h('p',{text:job.measureHandover.name+' · '+job.measureHandover.at}),h('p',{text:job.measureHandover.statement}),measureSignaturePicture(job.measureHandover),h('p',{text:'Rooms: '+job.measureHandover.rooms.map(r=>r.name).join(', ')}),h('p',{text:'Signed measurement record saved on this job. Check any later changes before pricing.'})) : null, toPriceBanner, orderBanner, cutBanner, confirmBanner, priceQuoteCard, msgsCard, customerSignCard, custCard, pricingCard, briefCard, itemsCard, checksCard(job), diaryCard, arrivalCard, visitsCard, backLog, moneyCard, notesCard, quoteCard, finishCard,
       h('div', {class:'card'}, h('h3', {}, 'History'), h('div', {class:'log'}, logs.map(x => h('div', {text:whenText(x.at) + '  ' + nameOf(x.by) + ': ' + x.text}))))));
+  /* Only what this stage of the job needs. A measure that is still to be done is the customer, the visit and what the
+     visit is for. Until the customer has said yes, nothing about installation days, money or sign-off is shown. */
+  S.ui.fullSheet = S.ui.fullSheet || {};
+  const showAll = !!S.ui.fullSheet[job.id], pendingView = L.measurePending(job), preSaleView = L.preSale(job) && (job.type === 'Fitting' || !job.type);   /* a delivery or collection being put together by hand keeps its day and money cards */
+  if (pendingView || preSaleView){
+    const bodyEl = panel.querySelector('.panel-body'), history = bodyEl.lastElementChild;
+    const more = h('p', {class:'small', id:'sheetMore'}, btn(showAll ? 'Show only what this job needs now' : 'Show everything on this job', () => { S.ui.fullSheet[job.id] = !showAll; drawSheet(); }, 'sm'));
+    const slimFinish = h('div', {class:'card', id:'slimFinish'}, h('div', {class:'bar'}, btn('Cancel this job', () => cancelDialog(job), 'danger')));
+    if (showAll) bodyEl.insertBefore(more, history);
+    else if (pendingView){
+      const meta = panel.querySelector('.meta'); if (meta) meta.replaceChildren(chip('Measure only', 'info'), chip('Nothing sold yet'));
+      const keep = warns.filter(w => /time slot|arrival|cannot work|day off|travel|approval/i.test(w.text)).map(w => h('div', {class:'banner ' + w.tone}, h('p', {text:w.text})));
+      const hb = bodyEl.querySelector('#hbNote');   /* herringbone: what happens with the floor preparation is part of what the measure is for */
+      bodyEl.replaceChildren(...[backCard].concat(keep, [measureCard(job, L.measureVisit(job)), custCard, briefCard, hb, msgsCard, notesCard, more, history]).filter(Boolean));
+    } else {
+      /* a day already pencilled in, or money already taken, stays in view */
+      const dated = !!(job.date || job.diary), paid = Object.keys(job.pay || {}).length > 0;
+      [dated ? null : diaryCard, dated ? null : arrivalCard, paid ? null : moneyCard, customerSignCard, finishCard].forEach(n => { if (n && n.parentNode === bodyEl) n.remove(); });
+      bodyEl.insertBefore(slimFinish, history); bodyEl.insertBefore(more, history);
+    }
+  }
   s.replaceChildren(panel);
   panel.querySelector('.panel-body').scrollTop = top;
+}
+/* ---------- a measure on its own: when, who, and the two things the shop does with it ---------- */
+async function cancelMeasure(job, v){
+  const others = L.preOf(job).filter(x => x.k !== v.k && x.status === 'booked').length, alone = L.preSale(job) && !L.quotesOf(job).length && !Object.keys(job.pay || {}).length && !others;
+  const patch = visitPatch(v, {status:'cancelled', cancelledAt:nowISO()}); if (alone) Object.assign(patch, {status:'cancelled', diary:false, cancelledAt:nowISO()});
+  try { await patchJob(job.id, patch, L.PRE_KINDS[v.kind] + (L.validISO(v.date) ? ' on ' + L.fmtDay(v.date) : '') + ' cancelled' + (alone ? '. Nothing else was on the job, so the job is closed' : '')); toast('Cancelled' + (alone ? '. Nothing else was on the job, so it is closed.' : '.')); return true; }
+  catch (e){ dbFail(e); return false; }
+}
+function measureCard(job, v){
+  const t = L.todayISO(), arr = L.preArrivalState(v, t); let sure = false;
+  const cancel = btn('Cancel the ' + L.visitWord(v.kind), async () => { if (!sure){ sure = true; cancel.textContent = 'Yes, cancel it'; return; } cancel.disabled = true; await cancelMeasure(job, v); }, 'danger');
+  return h('div', {class:'card', id:'measureCard'}, h('h3', {}, L.PRE_KINDS[v.kind], chip('Booked', 'info'), L.measureTooFar(v.date, t) ? chip(L.daysAhead(v.date, t) + ' days away', 'bad') : null),
+    h('p', {id:'measureWhen', style:'font-size:20px;font-weight:800;margin:0 0 2px', text:(L.validISO(v.date) ? L.fmtDay(v.date) : 'No day yet') + (v.slot ? ' · ' + v.slot : '')}),
+    h('p', {class:'small', text:'With ' + (v.who || 'nobody yet') + (arr === 'ok' ? '. Customer told: arriving ' + v.arrival.slot : arr === 'na' ? '' : '. Arrival time not sent to the customer yet') + '.'}),
+    h('div', {class:'bar'}, btn('Move to another day or person', () => visitDialog(job, v), 'pri'), cancel),
+    h('div', {class:'bar'}, arr !== 'na' && slotGiver() ? btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job, v), 'sm') : null, btn('Submit findings', () => findingsDialog(job, v), 'sm')));
+}
+/* ---------- a whole day in the diary ----------
+   Everyone booked that day, in full: who the customer is, how to reach them, where, and what the visit is for. A measure
+   can be moved or cancelled from here, and a fitting moved, without hunting through the job. */
+function diaryDayDialog(d, who){
+  const body = h('div', {class:'sec', id:'dayView'});
+  const tel = p => p ? h('a', {href:'tel:' + String(p).replace(/[^\d+]/g, ''), style:'font-weight:700', text:p}) : 'None given';
+  function details(j, extra){ const c = j.customer || {}, sp = L.salesperson(j).name;
+    return h('dl', {class:'kv'}, h('dt', {text:'Phone'}), h('dd', {}, tel(c.phone)), h('dt', {text:'Address'}), h('dd', {text:[c.address, c.postcode].filter(Boolean).join(', ') || 'None given'}),
+      c.email ? h('dt', {text:'Email'}) : null, c.email ? h('dd', {text:c.email}) : null, extra, sp ? h('dt', {text:'Salesperson'}) : null, sp ? h('dd', {text:sp}) : null,
+      j.notes ? h('dt', {text:'Notes'}) : null, j.notes ? h('dd', {text:j.notes}) : null); }
+  function draw(){
+    const live = jobsArr().filter(j => j.status !== 'cancelled'), t = L.todayISO(), rows = [];
+    live.forEach(j => L.preOf(j).forEach(v => { if (v.date === d && (!who || v.who === who)) rows.push({j:j, v:v, who:v.who || 'Nobody assigned', slot:v.slot || ''}); }));
+    live.forEach(j => { if ((j.fittingReservation && j.fittingReservation.dates || [j.date]).includes(d) && (!who || j.fitter === who)) rows.push({j:j, who:j.fitter || 'Nobody assigned', slot:j.slot || ''}); });
+    rows.sort((a, b) => a.who.localeCompare(b.who) || String(a.slot).localeCompare(String(b.slot)));
+    body.replaceChildren();
+    if (!rows.length){ add(body, h('p', {class:'muted', text:(who ? who + ' has nothing' : 'Nothing is') + ' booked on ' + L.fmtDay(d) + '.'})); return; }
+    let last = '';
+    rows.forEach(x => { const j = x.j, c = j.customer || {};
+      if (!who && x.who !== last){ last = x.who; add(body, h('p', {class:'subh', text:x.who})); }
+      if (x.v){ const v = x.v, arr = L.preArrivalState(v, t); let sure = false;
+        const cancel = btn('Cancel the ' + L.visitWord(v.kind), async () => { if (!sure){ sure = true; cancel.textContent = 'Yes, cancel it'; return; } cancel.disabled = true; if (await cancelMeasure(j, v)) setTimeout(draw, 400); }, 'danger sm');
+        add(body, h('div', {class:'card dayentry', 'data-job':j.id}, h('h3', {}, (c.name || 'No name') + '  ' + (j.ref || ''), chip(L.PRE_KINDS[v.kind], 'info'), v.slot ? chip(v.slot) : null, v.status === 'done' ? chip('Findings in', 'ok') : arr === 'ok' ? chip('Arrive ' + v.arrival.slot, 'ok') : null),
+          details(j, [h('dt', {text:'Going for'}), h('dd', {text:L.briefLine(j) || 'Not said yet'}), who ? null : h('dt', {text:'With'}), who ? null : h('dd', {text:v.who || 'Nobody assigned'})]),
+          h('div', {class:'bar'}, v.status === 'booked' && j.status === 'open' ? btn('Move to another day or person', () => visitDialog(j, v), 'pri sm') : null, v.status === 'booked' && j.status === 'open' ? cancel : null, btn('Open the job', () => { closeModal(); openSheet(j.id); }, 'sm'))));
+      } else {
+        const stage = L.stageOf(j), what = L.linesOf(j).slice(0, 4).map(l => l.title).join(', ');
+        add(body, h('div', {class:'card dayentry', 'data-job':j.id}, h('h3', {}, (c.name || 'No name') + '  ' + (j.ref || ''), chip(j.type || 'No type', 'info'), j.slot ? chip(j.slot) : null, chip(j.diary || j.status === 'done' ? L.STAGE_LABEL[stage] : 'Pencilled, not ready', j.diary || j.status === 'done' ? L.STAGE_TONE[stage] : 'warn')),
+          details(j, [what ? h('dt', {text:'The job'}) : null, what ? h('dd', {text:what + (L.linesOf(j).length > 4 ? ' and more' : '')}) : null, who ? null : h('dt', {text:'With'}), who ? null : h('dd', {text:j.fitter || 'Nobody assigned'})]),
+          h('div', {class:'bar'}, j.status === 'open' ? btn('Move to another day', () => (j.type === 'Fitting' && j.diary ? rescheduleDialog(j) : dayDialog(j)), 'pri sm') : null, btn('Open the job', () => { closeModal(); openSheet(j.id); }, 'sm'))));
+      }
+    });
+  }
+  draw();
+  openModal(dlg(L.fmtDay(d) + ' · ' + (who || 'everyone'), body, [btn('Close', closeModal)]));
 }
 
 /* ---------- the fitter's own page ----------
@@ -5867,21 +5948,23 @@ function visitDialog(job, v, preset){
   const area = areaBox(() => (job.customer || {}).postcode, d => { date.value = d; dayPick.refresh(); showClash(); }, {skipJob:job.id, skipVisit:editing ? v.k : '', needPerson:true, strip:true, soonestRows:true, person:() => who.value(), asap:() => true, asapWhat:() => kind === 'subfloor' ? 'Subfloor checks' : 'Measures', empty:'There is no postcode on this job, so the area cannot be checked.'});
   const dayPick = dayStrip(date, {needPerson:true, quiet:true, skipJob:job.id, skipVisit:editing ? v.k : '', person:() => who.value(), post:() => (job.customer || {}).postcode});
   draw(); showClash();
-  openModal(dlg(editing ? 'Change the visit' : staged ? 'Book the ' + L.PRE_KINDS[kind].toLowerCase() : 'Book a measure or inspection', h('div', {class:'sec'},
-    h('p', {class:'muted', text:!staged ? 'This is a visit before the installation. It can be booked before the stock is in, and it has its own place in the diary.' : kind === 'template' ? 'Visit 1 of 2. The fitter templates the stairs, then the runner is stitched. The final fit is the fitting date on the job and has to be at least ' + L.STAGED.gapDays + ' days after this visit.' : 'The gripper is glued down on the concrete with Gripfill. It has to be at least a day before the fitting so it has set.'}),
+  const moving = editing && v.status === 'booked' && L.validISO(v.date);
+  openModal(dlg(moving ? 'Move the ' + L.visitWord(kind) : editing ? 'Change the visit' : staged ? 'Book the ' + L.PRE_KINDS[kind].toLowerCase() : 'Book a measure or inspection', h('div', {class:'sec'},
+    h('p', {class:'muted', id:'preIntro', text:moving ? 'Booked for ' + L.fmtDay(v.date) + (v.slot ? ', ' + v.slot : '') + ' with ' + (v.who || 'nobody yet') + '. Pick the new day, or another person, below.' + ((job.customer || {}).email && (kind === 'measure' || kind === 'both') ? ' The customer is emailed the new day.' : ' There is no email address for this customer, so ring or text them the new day.') : !staged ? 'This is a visit before the installation. It can be booked before the stock is in, and it has its own place in the diary.' : kind === 'template' ? 'Visit 1 of 2. The fitter templates the stairs, then the runner is stitched. The final fit is the fitting date on the job and has to be at least ' + L.STAGED.gapDays + ' days after this visit.' : 'The gripper is glued down on the concrete with Gripfill. It has to be at least a day before the fitting so it has set.'}),
     travel?.node,kinds, h('p', {class:'subh', text:'Whose diary'}), who.node, area.node, dayPick.node, field('Time of day', slotSeg), clash, s.box),
-    [btn('Cancel', closeModal), btn(editing ? 'Save the visit' : 'Book the visit', async () => {
+    [btn(moving ? 'Leave it as it is' : 'Cancel', closeModal), btn(moving ? 'Save the move' : editing ? 'Save the visit' : 'Book the visit', async () => {
       const p = who.value();
       if (!kind){ s.say('Choose the kind of visit.', true); return; }
       if (!p){ s.say('Choose whose diary it goes in.', true); return; }
       if (!L.validISO(date.value) || (date.value < L.todayISO() && !(editing && date.value === v.date))){ s.say('Choose the date of the visit.', true); return; }
       if (offMsg(p, date.value)){ s.say(offMsg(p, date.value), true); return; }
       const rec = {kind:kind, who:p, date:date.value, slot:slot};
+      if (editing && v.status === 'booked' && L.validISO(v.date) && date.value !== v.date) Object.assign(rec, {movedAt:nowISO(), movedFrom:v.date});
       if (!editing) Object.assign(rec, {n:L.preOf(job).reduce((m, x) => Math.max(m, x.n || 0), 0) + 1, status:'booked', at:nowISO(), by:S.me.id || ''});
       if (staged){ const trial = Object.assign({}, job, {pre:Object.assign({}, job.pre || {})}); trial.pre[editing ? v.k : 'trial'] = Object.assign({}, editing ? (job.pre || {})[v.k] : {}, rec, {status:'booked'}); const bad = L.stagedDateProblems(trial); if (bad.length){ s.say(bad[0], true); return; } }
       const text = L.PRE_KINDS[kind] + (editing ? ' changed to ' : ' booked for ') + L.fmtDay(date.value) + (slot ? ' ' + slot : '') + ' with ' + p;
       await who.commit();
-      try {const patch=visitPatch(editing?v:{k:'v'+uid()},rec),c=travel?.read();if(c){patch.travelCheck=c;if(c.roadMiles>20){patch.travelReview={state:'pending',requestedVisits:patch.pre,requestedAt:nowISO(),requestedBy:S.me.id};delete patch.pre;}}await patchJob(job.id,patch,patch.travelReview?'Distant measure requested — awaiting owner approval':text);closeModal();toast(patch.travelReview?'Sent to David for approval':editing?'Visit changed':'Visit booked for '+L.fmtDay(date.value)); } catch (e){ dbFail(e); }
+      try {const patch=visitPatch(editing?v:{k:'v'+uid()},rec),c=travel?.read();if(c){patch.travelCheck=c;if(c.roadMiles>20){patch.travelReview={state:'pending',requestedVisits:patch.pre,requestedAt:nowISO(),requestedBy:S.me.id};delete patch.pre;}}await patchJob(job.id,patch,patch.travelReview?'Distant measure requested — awaiting owner approval':text);closeModal();toast(patch.travelReview?'Sent to David for approval':editing?(rec.movedAt?'Moved to '+L.fmtDay(date.value)+((job.customer||{}).email&&(kind==='measure'||kind==='both')?'. The customer is emailed the new day.':''):'Visit changed'):'Visit booked for '+L.fmtDay(date.value)); } catch (e){ dbFail(e); }
     }, 'pri')], true));
 }
 /* the person who went submits what they found. Nothing is passed or verified unless they say so here. */
@@ -6187,7 +6270,7 @@ function visitBlock(job, v){
     }, 'sm');
     if (open) add(el, h('div', {class:'bar'}, L.isStaged(v) ? btn('Mark done', () => stagedDoneDialog(job, v), 'sm pri') : btn('Submit findings', () => findingsDialog(job, v), 'sm pri'),
       arr !== 'na' && slotGiver() ? btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job, v), 'sm') : null, arr !== 'na' && arr !== 'ok' && slotGiver() ? btn('Could not reach them', () => noReachDialog(job, v), 'sm') : null,
-      btn('Change', () => visitDialog(job, v), 'sm'), cancel));
+      btn('Move or change', () => visitDialog(job, v), 'sm'), cancel));
   } else if (L.isStaged(v)){ add(el, stagedDoneBlock(job, v)); } else {
     const names = Object.keys(v.verified || {}).map(k => ((job.rooms || {})[k] || {}).name || 'Room');
     add(el, [h('p', {class:'small muted', text:'Findings submitted by ' + (v.doneBy || 'someone') + (L.SOURCES[v.role] ? ' (' + L.SOURCES[v.role].toLowerCase() + ')' : '') + ', ' + whenText(v.doneAt) + '.'}),

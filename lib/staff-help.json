@@ -55,6 +55,16 @@
     ]
   },
   {
+    "title": "Move or cancel a booking when a customer rings",
+    "tags": "move reschedule rearrange change day cancel measure booking diary open day reassign estimator fitter customer rang phone",
+    "steps": [
+      "Open the Diary and choose whose diary it is, or leave it on Everyone. Press Open day under the date to see that whole day in full: every customer, their phone number to tap and ring, the address, what the visit is for, the salesperson and the notes.",
+      "To move a measure press Move to another day or person. The screen shows the day it is booked for and the soonest days free. Pick the new day, or another estimator or fitter, and press Save the move. A customer with an email address is emailed the new day; if there is no email address the screen tells you to ring or text them.",
+      "To cancel a measure press Cancel the measure, then Yes, cancel it. If nothing else is on the job, the job is closed with it. A fitting is moved from here with Move to another day; a sold job is cancelled from the job itself, because its stock and money have to be dealt with.",
+      "A job that is only a measure so far shows the measure, the customer and what the measure is for, and nothing else. Fitting days, money and sign-off appear once the customer has accepted the quote. Press Show everything on this job if you need the rest sooner."
+    ]
+  },
+  {
     "title": "Price check and approve the carpet cutting plan",
     "tags": "carpet cuts roll width pile allowance underlay gripper warehouse",
     "steps": [

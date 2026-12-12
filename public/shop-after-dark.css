@@ -81,6 +81,16 @@
  .ft-board .btn.ft-line{background:transparent;border:2px solid #1e212a;color:#111;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
  .ft-board .ft-hero .banner{flex-wrap:wrap;border-radius:0;border:0;margin:0 0 8px;background:#fff4d6;color:#111;border-left:5px solid #e0a800}
  .ft-board .ft-hero .banner.bad{background:#ffe3e3;color:#5c0a0c;border-left-color:var(--t-red)}
+ /* the diary: each day's heading opens that day in full */
+ .day header .dayopen{all:unset;display:block;width:100%;box-sizing:border-box;cursor:pointer}
+ .day header .dayopen small{display:block}
+ .day header .dayopen .dayopen-go{display:block;margin-top:3px;font-size:12px;font-weight:700;text-decoration:underline}
+ .day header .dayopen:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+ #dayView{text-align:left}
+ #dayView .dayentry h3{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-start;text-align:left;font-size:19px}
+ #dayView .dayentry .kv{justify-content:start;text-align:left;margin:8px 0 12px}
+ #dayView .dayentry .kv dd{font-size:16px}
+ #dayView .dayentry .bar{justify-content:flex-start}
  /* a customer has accepted their quote online: green, bigger, and said before anything else */
  .ft-board .ft-hero .banner.accepted-online{background:#e4f6ea;color:#0c2e19;border-left:10px solid #17994a;padding:16px 18px;align-items:center}
  .ft-board .ft-hero .banner.accepted-online h3{margin:0 0 4px;font-size:20px;color:#0c2e19}
