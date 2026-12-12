@@ -415,6 +415,7 @@ body.walkin-page,body.walkin-page #view{background:#171a21}
 .walkin-fast .walkin-catalogue-results .result.tone-carpet,.walkin-fast .walkin-chosen.tone-carpet{--accent:var(--w-car)}
 .walkin-fast .walkin-catalogue-results .result.tone-wood,.walkin-fast .walkin-chosen.tone-wood{--accent:var(--w-wood)}
 .walkin-fast .walkin-catalogue-results .result.tone-vinyl,.walkin-fast .walkin-chosen.tone-vinyl{--accent:var(--w-vin)}
+.walkin-fast .walkin-catalogue-results .result.tone-rollend{--accent:#FFD400}
 .walkin-fast .walkin-catalogue-results .result .btn{width:100%;justify-content:flex-start;text-align:left;border-left:6px solid var(--accent);font-weight:600}
 .walkin-fast .walkin-chosen{--accent:var(--w-und);display:grid;gap:6px;justify-items:start}
 .walkin-fast .walkin-chosen>b{font-size:17px;color:#fff;border-left:6px solid var(--accent);padding-left:10px}
@@ -1780,6 +1781,12 @@ window.IFDLogic = (function(){
     var price = num(hit.stockPrice) || num(hit.sellingPrice), cmp = num(hit.comparisonPrice);
     return {price:price, rrp:cmp > price ? cmp : 0, from:'David’s price list: ' + (hit.displayName || hit.name) + (num(hit.stockPrice) ? ', price from stock' : '')};
   }
+  /* ----- roll ends on shop stock -----
+     A roll end is one piece with a stock code, sold whole at the price on its label. On a sale it is a line of its own
+     that carries the code, so saving the sale takes that piece off shop stock. */
+  function rollEndText(r){ return String((r && r.name) || 'Roll end') + (r && r.colour ? ', ' + r.colour : ''); }
+  function rollEndSize(r){ return fmtM(r && r.length) + ' m × ' + fmtM(r && r.width) + ' m'; }
+  function rollEndLine(r){ return {kind:'pick', rollEnd:r.code, title:'Roll end ' + r.code + ': ' + rollEndText(r), sub:rollEndSize(r) + '. One piece, sold as seen.', qty:1, unit:'items', price:round2(r.price)}; }
   /* ---------- moves: who moved what, when and why ----------
      Nothing is moved or cancelled without a record. A move says what moved, from when to when, whether the customer
      asked or it was the shop's own reason (which has to be typed), and who did it. The record is kept on the job for
@@ -2416,7 +2423,7 @@ window.IFDLogic = (function(){
     levelFigures:levelFigures, isRoll:isRoll, unitFor:unitFor, fmtQty:fmtQty, ppmOf:ppmOf, rrpOf:rrpOf, rollPrice:rollPrice,
     linesOf:linesOf, stockLines:stockLines, payList:payList, paidOf:paidOf, balanceOf:balanceOf, shopTotal:shopTotal, creditOf:creditOf, fitterPaid:fitterPaid, fitterOwed:fitterOwed, owedText:owedText, receiptMessage:receiptMessage, fitterDue:fitterDue, quoteFitting:quoteFitting, longDay:longDay,
     MSG_STATE:MSG_STATE, MSG_TONE:MSG_TONE, MSG_KIND:MSG_KIND, msgsOf:msgsOf, msgWent:msgWent, msgWhen:msgWhen, msgsFor:msgsFor, msgFailed:msgFailed, msgText:msgText, bookingSnap:bookingSnap, confirmLast:confirmLast, confirmChanges:confirmChanges, confirmState:confirmState, confirmMessage:confirmMessage, confirmText:confirmText, confirmSubject:confirmSubject, confirmRevNo:confirmRevNo, bookingRev:bookingRev, snapChanges:snapChanges, cuttingInputKey:cuttingInputKey, cuttingApproved:cuttingApproved, underlayArea:underlayArea, cutSize:cutSize, prepNotes:prepNotes, preparationEstimate:preparationEstimate,preparationNotice:preparationNotice,subfloorNotice:subfloorNotice, arrivalLine:arrivalLine, receiptSubject:receiptSubject, receiptText:receiptText, accUnits:accUnits, accUnit:accUnit,
-    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, saleAsked:saleAsked, saleAnswers:saleAnswers, isPrepLabour:isPrepLabour, prepStock:prepStock, PREP_STOCK:PREP_STOCK, salesperson:salesperson, labelName:labelName, labelWidths:labelWidths, labelPoints:labelPoints, priceListMatch:priceListMatch, labelPrice:labelPrice, visitName:visitName, movesOf:movesOf, moveCounts:moveCounts, customerKey:customerKey, customerMoves:customerMoves, moveText:moveText, moveTells:moveTells, moveProblem:moveProblem, logKind:logKind, LOG_KINDS:LOG_KINDS, MOVE_CUSTOMER:MOVE_CUSTOMER, preSale:preSale, visitWord:visitWord, measureVisit:measureVisit, measurePending:measurePending, MEASURE_WITHIN_DAYS:MEASURE_WITHIN_DAYS, daysAhead:daysAhead, measureTooFar:measureTooFar, measureWaitNote:measureWaitNote, giveOut:giveOut, gripperPieces:gripperPieces, packStrips:packStrips, gripperNeed:gripperNeed, doorways:doorways, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
+    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, saleAsked:saleAsked, saleAnswers:saleAnswers, isPrepLabour:isPrepLabour, prepStock:prepStock, PREP_STOCK:PREP_STOCK, salesperson:salesperson, labelName:labelName, labelWidths:labelWidths, labelPoints:labelPoints, priceListMatch:priceListMatch, labelPrice:labelPrice, rollEndText:rollEndText, rollEndSize:rollEndSize, rollEndLine:rollEndLine, visitName:visitName, movesOf:movesOf, moveCounts:moveCounts, customerKey:customerKey, customerMoves:customerMoves, moveText:moveText, moveTells:moveTells, moveProblem:moveProblem, logKind:logKind, LOG_KINDS:LOG_KINDS, MOVE_CUSTOMER:MOVE_CUSTOMER, preSale:preSale, visitWord:visitWord, measureVisit:measureVisit, measurePending:measurePending, MEASURE_WITHIN_DAYS:MEASURE_WITHIN_DAYS, daysAhead:daysAhead, measureTooFar:measureTooFar, measureWaitNote:measureWaitNote, giveOut:giveOut, gripperPieces:gripperPieces, packStrips:packStrips, gripperNeed:gripperNeed, doorways:doorways, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
     canConfirmDiary:canConfirmDiary, canComplete:canComplete, hasShopifyDocs:hasShopifyDocs, warningsOf:warningsOf, searchJobs:searchJobs,
     needsArrival:needsArrival, arrivalConfirmed:arrivalConfirmed, arrivalState:arrivalState, triesOf:triesOf, visitsOf:visitsOf, BACK_REASONS:BACK_REASONS, backsOf:backsOf, backOpen:backOpen, backReason:backReason,
     FEATURE_STRIPS:FEATURE_STRIPS, featureStripItems:featureStripItems, PREMIUM_BAR_TYPES:PREMIUM_BAR_TYPES, PREMIUM_BAR_COLOURS:PREMIUM_BAR_COLOURS, PREMIUM_BARS:PREMIUM_BARS, barItems:barItems, supplierMissing:supplierMissing, supplierRisk:supplierRisk, stockAlarm:stockAlarm, STOCK_ALARM_DAYS:STOCK_ALARM_DAYS, supplierLead:supplierLead, BAR_KINDS:BAR_KINDS, specOf:specOf, specBars:specBars, toPrice:toPrice, quoted:quoted, CHASE_DAYS:CHASE_DAYS, CHASE_OUT:CHASE_OUT, quoteSent:quoteSent, chasesOf:chasesOf, quoteWait:quoteWait, quoteStage:quoteStage, orderNeeded:orderNeeded, onOrder:onOrder, cutsOf:cutsOf, toCut:toCut, quotesOf:quotesOf, quoteOf:quoteOf, quoteLines:quoteLines, quoteTotal:quoteTotal, quoteMessage:quoteMessage, quoteText:quoteText, quoteSubject:quoteSubject, quoteRef:quoteRef, quoteParts:quoteParts, quoteFeeNotice:quoteFeeNotice, fittingPackage:fittingPackage, jobFees:jobFees, wordsOf:wordsOf, DEFAULT_TERMS:DEFAULT_TERMS, DEFAULT_PREP:DEFAULT_PREP, quoteRows:quoteRows, PRICE_DEFAULTS:PRICE_DEFAULTS, PRICE_FIELDS:PRICE_FIELDS, PRICE_PLAIN:PRICE_PLAIN, priceList:priceList, discountsOf:discountsOf, floorKind:floorKind, choiceOf:choiceOf, woodRooms:woodRooms, catalogue:catalogue, roomUnderlays:roomUnderlays, packPlan:packPlan, packSignature:packSignature, covClash:covClash, discounted:discounted, isFitting:isFitting, hasSize:hasSize, firstName:firstName, lastFindings:lastFindings, HSL_RE:HSL_RE, hslOf:hslOf, hslArea:hslArea, hslText:hslText, stairRun:stairRun, carpetPlan:carpetPlan, walkinRoll:walkinRoll, joinText:joinText, planJoinText:planJoinText, joinCuts:joinCuts, JOIN_EXTRA:JOIN_EXTRA, roomWidths:roomWidths, planFor:planFor, carpetGroups:carpetGroups, supplyPlan:supplyPlan, cutPlanSignature:cutPlanSignature, CUT_EXTRA:CUT_EXTRA, pricingOf:pricingOf, saleMissing:saleMissing,
@@ -3423,10 +3430,14 @@ function catalogueQuote(p,v){
  const priceText=(pr,vr)=>{const g=catalogueGoods(pr,vr);return (g.ppm?L.money(g.ppm)+' / m²':g.cov&&g.pack?L.money(g.pack/g.cov)+' / m²':'Price needs checking')+(g.pack?' · '+L.money(g.pack)+' / pack':'')+(g.cov?' · '+g.cov+' m² per pack':'');};
  const option=(pr,vr)=>{const roll=L.isRoll(vr,pr),floor=(roll||/laminate|carpet|wood|vinyl|lvt|spc/i.test(pr.title+' '+pr.productType))&&!/accessor|underlay|beading|gripper|door.?bar|adhesive|glue|scotia/i.test(pr.title+' '+pr.productType);if(pr.status!=='ACTIVE'||(!S.ui.showTestJobs&&/\bZZ[ -]?TEST\b/i.test(pr.title||''))||/sample/i.test(pr.title+' '+vr.title)||!floor||((r.stair||r.carpetOnly)&&(!roll||!/carpet/i.test(pr.title+' '+pr.productType))))return null;const g=catalogueGoods(pr,vr);return h('div',{class:'tight result tone-'+toneOf(pr)},btn('Use '+variantTitle(pr,vr)+' · '+L.money(g.ppm||g.pack)+(g.ppm?' / m²':' / pack'),()=>chooseProduct(r,pr,vr),'sm'));};
  async function search(append=false){clearTimeout(searchTimer);const req=++request;shownLimit=append?shownLimit+8:8;status.textContent='Searching products and colours…';more.hidden=true;
- try{const all=await roomCatalogue();if(req!==request)return;results.replaceChildren();const words=searchState.q.toLowerCase().trim().split(/\s+/).filter(Boolean);let count=0,total=0;
+ try{const all=await roomCatalogue();if(req!==request)return;
+ /* roll ends on shop stock are found here too, by code or by name. One is a whole piece at its label price, so it is sold on a direct sale */
+ let ends=[];if(!r.stair&&!r.carpetOnly){try{ends=await rollEndsFor(searchState.q);}catch(e){ends=[];}if(req!==request)return;}
+ results.replaceChildren();const words=searchState.q.toLowerCase().trim().split(/\s+/).filter(Boolean);let count=0,total=0;
+ ends.slice(0,5).forEach(e=>results.append(h('div',{class:'tight result tone-rollend'},btn('Roll end '+e.code+' · '+L.rollEndText(e)+' · '+L.rollEndSize(e)+' · '+L.money(e.price)+' the piece',()=>{results.replaceChildren(h('div',{class:'banner info',id:'walkinRollEnd'},h('div',{class:'grow'},h('p',{},h('b',{text:'Roll end '+e.code+' is one piece at '+L.money(e.price)+'.'})),h('p',{class:'small',text:'It is sold on a direct sale at the price on its label, not priced by the room. Anything typed into this quote is not kept.'}),h('div',{class:'bar'},btn('Sell '+e.code+' on a direct sale',()=>saleItemsDialog(null,{rollEnd:e}),'pri'),btn('Keep quoting',()=>search(false),'sm')))));more.hidden=true;status.textContent='';},'sm'))));
  for(const pr of catalogueSearchRank(all,searchState.q)){if(searchState.category&&!r.carpetOnly&&!r.stair&&!String(pr.title+' '+pr.productType).toLowerCase().includes(searchState.category))continue;
  for(const vr of catalogueColourOptions(pr)){const hay=(pr.title+' '+vr.title+' '+(vr.sku||'')).toLowerCase();if(!words.every(w=>hay.includes(w)))continue;const node=option(pr,vr);if(!node)continue;total++;if(count<shownLimit){results.append(node);count++;}}}
- more.hidden=total<=count;status.textContent=total?(r.carpetOnly||r.stair?count+' of '+total+' matches — choose a carpet and colour.':count+' of '+total+' matches. Press the one you want.'):'No matching products or colours. Try a shorter name.';
+ more.hidden=total<=count;status.textContent=total?(r.carpetOnly||r.stair?count+' of '+total+' matches — choose a carpet and colour.':count+' of '+total+' matches. Press the one you want.'):ends.length?'No product matches. '+(ends.length===1?'One roll end':ends.length+' roll ends')+' in stock: press it to sell it.':'No matching products or colours. Try a shorter name.';
  }catch(e){if(req===request)status.textContent='Catalogue could not load: '+explain(e);} }
  const previous=rows[i-1]&&productOf(rows[i-1]),canCopy=!!previous?.ch.k&&(!r.stair||previous.ch.unit==='m');
  if(!selected.ch.k&&!r.choosing&&!canCopy&&!r.stair)r.choosing=true;      /* nothing to copy from: go straight to the search */
@@ -3675,8 +3686,10 @@ function stockColourGroups(products){
 }
 /* ---------- sales labels from stock search ----------
    A product's own label is filled in from its listing and David's prices; the shop can reword it, never reprice it.
-   A roll end label is typed in: what it is, its colour, its size, its RRP and its price now. Both open as an A5 page
-   to print. */
+   A carpet's label gives upstairs rooms as its examples; a floor's gives downstairs ones.
+   A roll end label is typed in: what it is, its colour, its size, its RRP and its price now. Making it puts the piece on
+   shop stock with a code, and the code is printed on the label: that code, or the piece's name, is what the shop searches
+   to sell it. Both labels open as an A5 page to print. */
 function labelUrl(q){ return '/sales-label?' + Object.keys(q).filter(k => q[k] !== '' && q[k] != null).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(q[k])).join('&'); }
 function openLabel(q){ const a = h('a', {href:labelUrl(q), target:'_blank', rel:'noopener'}); document.body.append(a); a.click(); a.remove(); }
 function salesLabelDialog(d){
@@ -3688,28 +3701,58 @@ function salesLabelDialog(d){
     h('p', {class:'small muted', text:(d.from ? d.from + '. ' : '') + 'The price and RRP come from what David has uploaded and cannot be changed here.' + (d.rrp ? '' : ' There is no RRP on file for this one, so the label shows the price without a saving.')}),
     field('Name on the label', name), field('Selling line, in yellow under the name', line), field('Details under it', details), s.box),
     [btn('Not now', closeModal), btn('Make the label', () => { if (!name.value.trim()){ s.say('Put the name on the label.', true); return; }
-      openLabel({kind:'product', name:name.value.trim(), line:line.value.trim(), details:details.value.trim(), price:d.price, rrp:d.rrp || ''}); }, 'pri')]));
+      openLabel({kind:'product', name:name.value.trim(), line:line.value.trim(), details:details.value.trim(), price:d.price, rrp:d.rrp || '', where:d.carpet ? '' : 'down'}); }, 'pri')]));
+}
+/* roll ends on shop stock that match what was typed: a code, or words from the name and colour */
+async function rollEndsFor(text, all){
+  const q = String(text || '').trim(); if (q.length < 2) return [];
+  const r = await fetch('/api/roll-ends/pieces?' + (all ? '' : 'stock=1&') + 'q=' + encodeURIComponent(q)); if (!r.ok) return [];
+  return ((await r.json()).rows) || [];
+}
+function rollEndLabelLink(code, text, cls){ return h('a', {class:'btn' + (cls ? ' ' + cls : ''), href:labelUrl({kind:'rollend', code:code}), target:'_blank', rel:'noopener', text:text || 'Print the label'}); }
+/* the piece is on stock: say so, with its code, and offer the label */
+function rollEndMade(r){
+  openModal(dlg('Roll end ' + r.code + ' is on shop stock', h('div', {class:'sec', id:'rollEndMade'},
+    h('div', {class:'figs'}, h('div', {class:'fig'}, h('b', {class:'num', id:'rollEndCode', text:r.code}), h('small', {text:'stock code'})), h('div', {class:'fig'}, h('b', {class:'num', text:L.money(r.price)}), h('small', {text:'price now'})), h('div', {class:'fig'}, h('b', {class:'num', text:L.money(r.rrp)}), h('small', {text:'RRP'}))),
+    h('p', {}, h('b', {text:L.rollEndText(r)}), ' · ' + L.rollEndSize(r)),
+    h('p', {text:'Print the label and put it on the piece. The code is on the label.'}),
+    h('p', {class:'small muted', text:'To sell it, search ' + r.code + ' or its name in a sale. Saving that sale takes it off shop stock. Until then it counts in the shop’s stock.'})),
+    [btn('Close', closeModal), rollEndLabelLink(r.code, 'Print the label', 'pri')]));
+  if (S.view === 'stock' && S.runStockSearch && String(S.ui.stockQ || '').trim().length >= 2) S.runStockSearch();
+}
+function rollEndStockPanel(rows){
+  return h('section', {class:'card', id:'rollEndStock'}, h('h3', {text:'Roll ends · ' + rows.length}),
+    rows.map(r => h('div', {class:'row static stock-accent'}, h('div', {class:'grow'}, h('b', {text:r.code + ' · ' + L.rollEndText(r)}), h('p', {text:L.rollEndSize(r) + ' · ' + L.money(r.price) + ' the piece · RRP ' + L.money(r.rrp)}),
+      h('p', {class:'small muted', text:r.status === 'sold' ? 'Sold' + (r.sold && r.sold.ref ? ' on ' + r.sold.ref : '') + (r.sold && r.sold.customer ? ' · ' + r.sold.customer : '') : 'In shop stock. Labelled by ' + (r.by || 'the shop') + ' on ' + L.fmtDay(String(r.at || '').slice(0, 10)) + '.'})),
+      chip(r.status === 'sold' ? 'Sold' : 'In stock', r.status === 'sold' ? 'info' : 'ok'), r.status === 'stock' ? rollEndLabelLink(r.code, 'Print label', 'sm') : null)),
+    h('small', {class:'muted', text:'To sell one, search its code or its name in a sale. Every roll end is on the Roll ends page.'}));
 }
 function rollEndLabelDialog(d){
   d = d || {};
+  const key = 're-' + uid() + uid(); let busy = false;
   const s = sayer(), inp = (id, value, type, ph) => h('input', {class:'in', id:id, type:type || 'text', value:value || '', placeholder:ph || '', autocomplete:'off', inputmode:type === 'number' ? 'decimal' : null, step:type === 'number' ? '0.01' : null, min:type === 'number' ? '0' : null});
   const name = inp('reName', d.name, 'text', 'For example Sirius'), colour = inp('reColour', d.colour, 'text', 'For example Linen'), len = inp('reLen', '', 'number', 'Metres'), wid = inp('reWid', d.wid || '', 'number', 'Metres'), rrp = inp('reRrp', '', 'number', '£'), price = inp('rePrice', '', 'number', '£');
   const sum = h('p', {class:'small', id:'reSum', style:'font-weight:700'});
   const draw = () => { const l = Number(len.value), w = Number(wid.value), r = Number(rrp.value), p = Number(price.value);
-    sum.textContent = [l > 0 && w > 0 ? L.fmtM(l) + ' × ' + L.fmtM(w) + ' m is ' + L.fmtM(l * w) + ' m²' : '', r > p && p > 0 ? 'The customer saves ' + L.money(L.round2(r - p)) + ', ' + Math.floor((r - p) / r * 100) + '% off' : ''].filter(Boolean).join('. ') + (l > 0 || r > 0 ? '.' : ''); };
+    sum.textContent = [l > 0 && w > 0 ? 'The piece is ' + L.fmtM(l) + ' × ' + L.fmtM(w) + ' m' : '', r > p && p > 0 ? 'The customer saves ' + L.money(L.round2(r - p)) + ', ' + Math.floor((r - p) / r * 100) + '% off' : ''].filter(Boolean).join('. ') + (l > 0 || r > 0 ? '.' : ''); };
   [len, wid, rrp, price].forEach(x => x.addEventListener('input', draw));
   openModal(dlg('Roll end label', h('div', {class:'sec', id:'rollEndForm'},
-    h('p', {class:'muted', text:'Type in the piece as it is in front of you. The label is A5 and prints straight away.'}),
+    h('p', {class:'muted', text:'Type in the piece as it is in front of you. Making the label puts the piece on shop stock and gives it a code, printed on the label, so it can be sold and come off stock.'}),
     field('What it is', name), field('Colour', colour),
     h('div', {class:'grid2'}, field('Length of the piece (m)', len), field('Width of the piece (m)', wid)),
     h('div', {class:'grid2'}, field('RRP for the whole piece (£)', rrp), field('Price now for the whole piece (£)', price)), sum, s.box),
-    [btn('Not now', closeModal), btn('Make the label', () => {
+    [btn('Not now', closeModal), btn('Make the label', async () => {
       const l = Number(len.value), w = Number(wid.value), r = Number(rrp.value), p = Number(price.value);
       if (!name.value.trim()){ s.say('Say what the piece is: the carpet or vinyl’s name.', true); return; }
       if (!(l >= 0.3 && l <= 40) || !(w >= 0.3 && w <= 6)){ s.say('Put in the size of the piece in metres: its length and its width.', true); return; }
       if (!(p > 0)){ s.say('Put in the price now for this piece.', true); return; }
       if (!(r > p)){ s.say('The RRP has to be more than the price now.', true); return; }
-      openLabel({kind:'rollend', name:name.value.trim(), colour:colour.value.trim(), len:l, wid:w, rrp:r, price:p}); }, 'pri')]));
+      if (busy) return; busy = true; s.say('Putting the piece on shop stock');
+      try {
+        const res = await fetch('/api/roll-ends/piece', {method:'POST', headers:{'Content-Type':'application/json', 'X-IFD':'1'}, body:JSON.stringify({key:key, name:name.value.trim(), colour:colour.value.trim(), length:l, width:w, rrp:r, price:p})}), out = await res.json().catch(() => ({}));
+        if (!res.ok) throw {user:(out.error && out.error.message) || 'The roll end could not be saved. Try again.'};
+        rollEndMade(out);
+      } catch (e){ busy = false; s.say(e.user || explain(e, true), true); } }, 'pri')]));
 }
 /* what the shop is told about a product in stock search: its price, its RRP, the saving, and the labels */
 function stockLabelPanel(group, rows){
@@ -3726,7 +3769,7 @@ function stockLabelPanel(group, rows){
         : h('p', {id:'labelNoPrice', text:'No price is on file for this product yet, so a sales label cannot be made for it. David uploads the prices first.'}),
       pr.price ? h('p', {class:'small muted', text:pr.from + '.' + (pr.rrp ? '' : ' No RRP is on file, so its label shows the price without a saving.')}) : null,
       pts.line || pts.details ? h('p', {class:'small', id:'labelAbout', text:[pts.line, pts.details].filter(Boolean).join('. ').replace(/\.\.$/, '.')}) : null,
-      h('div', {class:'bar'}, pr.price ? btn('Make a sales label', () => salesLabelDialog({name:pts.name, line:pts.line, details:pts.details, price:pr.price, rrp:pr.rrp, from:pr.from}), 'pri') : null,
+      h('div', {class:'bar'}, pr.price ? btn('Make a sales label', () => salesLabelDialog({name:pts.name, line:pts.line, details:pts.details, price:pr.price, rrp:pr.rrp, from:pr.from, carpet:pts.carpet}), 'pri') : null,
         L.isRoll(v, p) ? btn('Roll end label', () => rollEndLabelDialog({name:pts.name, colour:colour, wid:catalogueRollWidth(p, v) || ''}), 'sm') : null));
   })();
   return box;
@@ -3746,7 +3789,7 @@ function stockSearchView(dashboard=false){
   const out = h('div', {style:'display:contents'});
   let timer, sequence=0, checked='';
   const input = h('input', {class:'in', id:dashboard?'dashboardStockSearch':'stockSearch', type:'search', placeholder:'Product name, or a roll number like R-901', value:S.ui.stockQ,
-    oninput:e => { S.ui.stockQ = e.target.value; clearTimeout(timer); sequence++; S.ui.stock=null; S.ui.stockBusy=false; S.ui.stockMsg=''; checked=''; draw(); if(S.ui.stockQ.trim().length>=2) timer=setTimeout(run,300); }, onkeydown:e => { if (e.key === 'Enter') { clearTimeout(timer); run(); } }});
+    oninput:e => { S.ui.stockQ = e.target.value; clearTimeout(timer); sequence++; S.ui.stock=null; S.ui.stockEnds=null; S.ui.stockBusy=false; S.ui.stockMsg=''; checked=''; draw(); if(S.ui.stockQ.trim().length>=2) timer=setTimeout(run,300); }, onkeydown:e => { if (e.key === 'Enter') { clearTimeout(timer); run(); } }});
   input.placeholder='Start typing a product, colour or roll number';
   input.setAttribute('aria-label','Quick stock search');
   out.setAttribute('aria-live','polite');
@@ -3756,6 +3799,8 @@ function stockSearchView(dashboard=false){
     clearTimeout(timer); const term=S.ui.stockQ.trim(), request=++sequence;
     const q = L.productQuery(term); if (!q) return;
     S.ui.stockBusy = true; S.ui.stockMsg = ''; draw();
+    /* roll ends are the shop's own stock list, read alongside Shopify's */
+    const endsFound = rollEndsFor(term, true).then(rows => rows.filter(r => r.status !== 'removed')).catch(() => []);
     try {
       let d = await sq(Q_SEARCH, {q:q}), ps = (d.products && d.products.nodes) || [];
       if (!ps.length){ d = await sq(Q_SEARCH, {q:term + ' status:active'}); ps = (d.products && d.products.nodes) || []; }
@@ -3763,6 +3808,7 @@ function stockSearchView(dashboard=false){
       if(request!==sequence)return;
       const words=term.toLowerCase().split(/\s+/).filter(Boolean);
       S.ui.stock = ps.map(p=>({...p,variants:{...p.variants,nodes:(p.variants?.nodes||[]).filter(v=>words.every(w=>[p.title,v.title,v.sku,v.rollNumber?.value].join(' ').toLowerCase().includes(w)))}})).filter(p=>p.variants.nodes.length);
+      const ends=await endsFound; if(request!==sequence)return; S.ui.stockEnds=ends;
       checked=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
     } catch (e){ if(request!==sequence)return; S.ui.stock=null; S.ui.stockMsg = explain(e); }
     S.ui.stockBusy = false; draw();
@@ -3774,13 +3820,15 @@ function stockSearchView(dashboard=false){
     if (S.ui.stockMsg) out.append(h('div', {class:'banner warn'}, h('p', {text:S.ui.stockMsg})));
     if(dashboard&&S.ui.stock==null&&!S.ui.stockMsg)return;
     if (S.ui.stock == null){ out.append(h('div', {class:'list'}, h('div', {class:'empty'}, h('b', {text:'Search to see live stock'}), 'Figures come straight from Shopify each time. This page keeps no stock numbers of its own.'))); return; }
-    if (!S.ui.stock.length){ out.append(h('div', {class:'list'}, h('div', {class:'empty'}, h('b', {text:'Nothing found'}), 'Try fewer words, or the start of the product name.')),incomingStockPanel(stockIncomingRows(Array.from(S.deliveries.values()),S.ui.stockQ))); return; }
+    const ends = S.ui.stockEnds && S.ui.stockEnds.length ? rollEndStockPanel(S.ui.stockEnds) : null;
+    if (!S.ui.stock.length){ out.append(ends || h('div', {class:'list'}, h('div', {class:'empty'}, h('b', {text:'Nothing found'}), 'Try fewer words, or the start of the product name.')),incomingStockPanel(stockIncomingRows(Array.from(S.deliveries.values()),S.ui.stockQ))); return; }
+    if (ends) out.append(ends);
     out.append(h('p',{class:'small muted',text:'Choose a product and colour to see widths, individual rolls and deliveries.'}));
     const list=h('div',{class:'list',style:'max-height:360px;overflow:auto'});
     stockColourGroups(S.ui.stock).forEach(g=>list.append(btn(g.label+' →',()=>openStockColour(g),'row')));out.append(list);
   }
   return {nodes:[
-    h('div', {class:'head'}, h('div', {}, h(dashboard?'h2':'h1', {text:'Quick stock search'}), h('p', {text:'Available now, reserved for jobs and expected deliveries.'})), h('div',{class:'bar'},btn('Roll end label',()=>rollEndLabelDialog({}),'sm'),dashboard?btn('Open full stock page',()=>go('stock'),'sm'):btn('Opening stocktake', () => go('stocktake'), 'sm'))),
+    h('div', {class:'head'}, h('div', {}, h(dashboard?'h2':'h1', {text:'Quick stock search'}), h('p', {text:'Available now, reserved for jobs and expected deliveries.'})), h('div',{class:'bar'},btn('Roll end label',()=>rollEndLabelDialog({}),'sm'),h('a',{class:'btn sm',href:'/roll-ends',text:'All roll ends'}),dashboard?btn('Open full stock page',()=>go('stock'),'sm'):btn('Opening stocktake', () => go('stocktake'), 'sm'))),
     h('div', {class:'bar'}, h('div', {class:'grow'}, input), btn('Search', run, 'pri')), out], refresh:draw};
 }
 VIEWS.stock=()=>stockSearchView(false);
@@ -7245,7 +7293,7 @@ function lineTotal(l){
 function draftInput(ctx, tag){
   const items = []; let fitLeft = L.round2(ctx.fitterDue);        /* fitting money that goes straight to the fitter is not a shop sale */
   ctx.lines.forEach(l => {
-    if (l.kind === 'pick'){ if (L.round2(l.price) > 0) items.push({title:l.title + ' (' + L.fmtQty(l.qty, l.unit) + ')', quantity:1, originalUnitPriceWithCurrency:gbp(l.price), requiresShipping:false}); return; }
+    if (l.kind === 'pick'){ if (L.round2(l.price) > 0) items.push({title:l.rollEnd ? l.title + ', ' + String(l.sub || '').split('. ')[0] : l.title + ' (' + L.fmtQty(l.qty, l.unit) + ')', quantity:1, originalUnitPriceWithCurrency:gbp(l.price), requiresShipping:false}); return; }
     /* an accessory that is a Shopify product: the product itself is reserved at no charge, and the price on the quote is its own line, so the figures stay the quote's */
     if (l.kind === 'stock' && l.acc && l.source === 'stock'){
       const it = {variantId:l.variantId, quantity:unitsOf(l)}; if (Number(l.unitPrice) > 0) it.appliedDiscount = {valueType:'PERCENTAGE', value:100, title:'Priced on the quote'}; items.push(it);
@@ -7338,7 +7386,7 @@ function toJobLines(lines, startN, draftName){
   const out = {}; let n = startN;
   lines.forEach(l => {
     n++; const k = 'l' + n + 'x' + uid().slice(-4);
-    if (l.kind === 'pick'){ out[k] = {n:n, title:l.title, sub:l.sub || '', unit:l.unit || 'items', qty:L.round2(l.qty) || 1, price:L.round2(l.price), hold:'pick', state:'todo', picked:false, checked:false}; return; }
+    if (l.kind === 'pick'){ out[k] = {n:n, title:l.title, sub:l.sub || '', unit:l.unit || 'items', qty:L.round2(l.qty) || 1, price:L.round2(l.price), hold:'pick', state:'todo', picked:false, checked:false}; if (l.rollEnd) out[k].rollEnd = l.rollEnd; return; }
     if (l.kind === 'other'){ out[k] = {n:n, title:l.title, sub:l.sub || '', unit:'items', qty:Math.max(1, parseInt(l.qty, 10) || 1), hold:'none', price:lineTotal(l)}; return; }
     const base = {n:n, internalId:l.internalId||'', internalKey:l.internalKey||'', variantId:l.variantId, title:l.title, sub:l.sub || '', unit:l.unit, qty:unitsOf(l), price:lineTotal(l), state:'todo', picked:false, checked:false};
     if (l.roll && l.widthM > 0) base.w = l.widthM; else if (l.cov > 0) base.cov = l.cov;
@@ -7365,7 +7413,7 @@ function saleDialog(job){
  /* a customer at the counter wants a price, so New quote opens the quote sheet straight away: room, size, floor, accessories, fitting. Direct sale is a link at the foot of the sheet. */
  catalogueQuote();
 }
-function saleItemsDialog(job){
+function saleItemsDialog(job, pre){
   if (!needShop() || !needDb()) return;
   const adding = !!(job && job.id);
   const F = {lines:[], shopifyId:'', type:'', slot:'', sizeCheck:'', hsl:false, busy:false, saved:null};
@@ -7432,11 +7480,16 @@ function saleItemsDialog(job){
   async function findProducts(){
     const q = L.productQuery(prodFind.value); if (!q) return;
     prodRes.replaceChildren(h('div', {class:'pick'}, h('span', {}, h('span', {class:'spin'}), ' Reading live stock from Shopify')));
+    /* roll ends on shop stock come first: by their code or by their name */
+    const endsFound = rollEndsFor(prodFind.value).catch(() => []);
     try {
       let d = await sq(Q_SEARCH, {q:q}), ps = (d.products && d.products.nodes) || [];
       if (!ps.length){ d = await sq(Q_SEARCH, {q:prodFind.value.trim() + ' status:active'}); ps = (d.products && d.products.nodes) || []; }
+      const ends = (await endsFound).filter(r => !F.lines.some(l => l.rollEnd === r.code));
       prodRes.replaceChildren();
-      if (!ps.length) prodRes.append(h('div', {class:'pick'}, h('span', {class:'muted', text:'Nothing found. Try the start of the product name, or add it as another charge below.'})));
+      ends.forEach(r => prodRes.append(h('button', {type:'button', class:'pick rollend-pick', onclick:() => { addRollEnd(r); prodRes.replaceChildren(); prodFind.value = ''; }},
+        h('span', {text:'Roll end ' + r.code + ' · ' + L.rollEndText(r) + ' · ' + L.rollEndSize(r)}), chip(L.money(r.price) + ' the piece', 'ok'))));
+      if (!ps.length && !ends.length) prodRes.append(h('div', {class:'pick'}, h('span', {class:'muted', text:'Nothing found. Try the start of the product name, or add it as another charge below.'})));
       ps.forEach(p => ((p.variants && p.variants.nodes) || []).forEach(v => {
         const f = L.levelFigures(v), unit = L.unitFor(v, p);
         prodRes.append(h('button', {type:'button', class:'pick', onclick:() => { addStockLine(p, v); prodRes.replaceChildren(); prodFind.value = ''; }},
@@ -7444,6 +7497,7 @@ function saleItemsDialog(job){
       }));
     } catch (e){ prodRes.replaceChildren(h('div', {class:'pick'}, h('span', {text:explain(e)}))); }
   }
+  function addRollEnd(r){ if (F.lines.some(l => l.rollEnd === r.code)) return; F.lines.push(Object.assign({key:uid()}, L.rollEndLine(r))); drawLines(); }
   function addStockLine(p, v, preLen){
     const f = L.levelFigures(v), roll = L.isRoll(v, p), unit = L.unitFor(v, p), ppm = L.ppmOf(p), widthM = Number(v.rollWidth && v.rollWidth.value) || 0;
     const canStock = f.tracked && f.total.available > 0;
@@ -7504,6 +7558,12 @@ function saleItemsDialog(job){
         linesBox.append(h('div', {class:'card'}, h('div', {class:'ln-top'}, h('b', {text:'Other charge'}), remove), h('div', {class:'grid2'}, field('What for', t), field('Price', pr))));
         return;
       }
+      if (l.rollEnd){
+        linesBox.append(h('div', {class:'card', id:'ln-re-' + l.rollEnd}, h('div', {class:'ln-top'}, h('b', {text:l.title}), remove),
+          h('p', {text:l.sub}), h('p', {}, h('b', {class:'num', text:L.money(l.price)}), ' for the whole piece, the price on its label.'),
+          h('p', {class:'small muted', text:'Saving this sale takes ' + l.rollEnd + ' off shop stock.'})));
+        return;
+      }
       const hint = h('p', {class:'small'});
       const priceIn = h('input', {class:'in', id:'ln-p-' + l.key, type:'number', step:'0.01', min:'0', inputmode:'decimal', value:l.price || '', oninput:e => { l.price = e.target.value; l.priceEdited = true; recalc(); }});
       const showHint = () => {
@@ -7528,6 +7588,7 @@ function saleItemsDialog(job){
     recalc();
   }
   drawLines();
+  if (pre && pre.rollEnd) addRollEnd(pre.rollEnd);
   const paid = h('input', {class:'in', id:'salePaid', type:'number', step:'0.01', min:'0', inputmode:'decimal', placeholder:'0.00'});
   const how = h('select', {class:'in', id:'saleHow'}, ['Card machine', 'Cash', 'Bank transfer', 'Other'].map(m => h('option', {value:m, text:m})));
   const notes = h('textarea', {class:'in', id:'saleNotes', placeholder:'Anything the fitter or driver needs to know'});
@@ -7563,6 +7624,8 @@ function saleItemsDialog(job){
     const ctx = {customer:customer, lines:F.lines, note:notes.value.trim(), type:adding ? job.type : F.type, date:adding ? job.date : date.value};
     try {
       if (!F.saved){
+        /* a roll end is one piece: make sure nobody has sold it or taken it off stock since it was added */
+        for (const l of F.lines.filter(x => x.rollEnd)){ const rows = await rollEndsFor(l.rollEnd); if (!rows.some(r => r.code === l.rollEnd)) throw {user:'Roll end ' + l.rollEnd + ' is no longer in stock: it has been sold or taken off. Remove it from this sale.'}; }
         F.saved = await reserveInShopify(ctx, s.say, !adding);
         dialog.querySelectorAll('input,select,textarea,button').forEach(el => { if (el !== saveBtn) el.disabled = true; });
       }
@@ -7586,7 +7649,8 @@ function saleItemsDialog(job){
       }
     } catch (e){
       F.busy = false; saveBtn.disabled = false;
-      if (F.saved) s.say('Shopify has the sale' + (F.saved.draft ? ' as ' + F.saved.draft.name : '') + ', but the job did not save here. Press the button again to finish.', true);
+      if (F.saved && e && e.code === 'roll_end') s.say(e.message + (F.saved.draft ? ' Shopify already has draft ' + F.saved.draft.name + ' for this sale: delete that draft in Shopify, then start the sale again without the roll end.' : ''), true);
+      else if (F.saved) s.say('Shopify has the sale' + (F.saved.draft ? ' as ' + F.saved.draft.name : '') + ', but the job did not save here. Press the button again to finish.', true);
       else s.say(e.user || explain(e, true), true);
     }
   }

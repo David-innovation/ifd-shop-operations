@@ -32,7 +32,7 @@ function create(opts){
   const texter = opts.texter || sms.make(env, fetchImpl, log), mailer = opts.mailer || mail.make(env, log);
   const goodsIn=require('./lib/goods-in').make({st,shop,now,broadcast,L});
   const clearance=require('./lib/clearance').make({st,localStock:shop,goodsIn,now,broadcast});
-  const rollEnds=require('./lib/roll-ends').make({st,shop,now,broadcast});
+  const rollEnds=require('./lib/roll-ends').make({st,shop,now,broadcast,ranges:()=>require('./lib/supplier-ranges').list()});
   const trade=require('./lib/trade').make({dataDir,now,mailer});
   /* nightly records and pictures, emailed off the hosting; owner page at /backups */
   const backupTo=env.BACKUP_TO||'david@innovationflooringdirect.com',backup=require('./lib/backup').make({st,dataDir,mailer,now,log,to:backupTo,version:VERSION,publicUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com',onSave:()=>broadcast('settings')});
@@ -116,7 +116,7 @@ function create(opts){
   const quoteAcceptance=require('./lib/quote-acceptance').make({st,L,now,broadcast,baseUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com'});
   const feedback=require('./lib/fitter-feedback').make({st,now,broadcast,baseUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com'});
   const signoffCopy=require('./lib/signoff-copy').make({st,now,baseUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com'});
-  const cmds = commands.make({st, L, texter, mailer, now, log, broadcast, quoteAcceptance, feedback, signoffCopy, baseUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com', pollMs:opts.pollMs});
+  const cmds = commands.make({st, L, texter, mailer, now, log, broadcast, rollEnds, quoteAcceptance, feedback, signoffCopy, baseUrl:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com', pollMs:opts.pollMs});
   const salesLeads=require('./lib/sales-leads').make({st,L,now,broadcast});
   const operationsInbox=require('./lib/operations-inbox').make({st,env,now,broadcast,mailer,salesLeads,reader:opts.inboxReader});operationsInbox.start();
   const outstanding=require('./lib/retail-outstanding').make({st,L,cmds,mailer,now,broadcast});
@@ -354,7 +354,10 @@ function create(opts){
     /* A5 sales labels from stock search: the screen sends the name, price and RRP it found, this lays the label out */
     if(p==='/sales-label'&&req.method==='GET'){
       if(!shopUser)return fail(res,403,'forbidden','Only shop staff can print sales labels.');
-      try{return page(res,require('./lib/sales-label').render(Object.fromEntries(url.searchParams)));}catch(e){if(e&&e.code==='sales_label')return fail(res,400,'sales_label',e.message);throw e;}
+      try{const q=Object.fromEntries(url.searchParams);
+        /* a roll end label is printed from the stock list, never from what is typed into the address: the code decides what it says */
+        if(q.kind==='rollend'){const r=rollEnds.label(user,q.code);return page(res,require('./lib/sales-label').render({kind:'rollend',code:r.code,name:r.name,colour:r.colour,len:r.length,wid:r.width,rrp:r.rrp,price:r.price}));}
+        return page(res,require('./lib/sales-label').render(q));}catch(e){if(e&&e.code==='sales_label')return fail(res,400,'sales_label',e.message);if(e&&e.code==='roll_end')return fail(res,e.status||409,'roll_end',e.message);throw e;}
     }
     if(p==='/cutting-plan'&&req.method==='GET'){
       if(!shopUser)return fail(res,403,'forbidden','Only shop staff can print warehouse cutting plans.');
@@ -471,6 +474,10 @@ function create(opts){
     if(p==='/api/roll-ends'&&req.method==='GET')return send(res,200,await rollEnds.list(user,url.searchParams.get('q')||''));
     if(p==='/api/roll-ends'&&req.method==='POST')return send(res,200,await rollEnds.create(user,await readJson(req)));
     if(p==='/api/roll-ends/inspect'&&req.method==='GET')return send(res,200,await rollEnds.inspect(user,url.searchParams.get('variant')));
+    /* roll end pieces: typed in for a sale label, on shop stock from then until a job carries them */
+    if(p==='/api/roll-ends/pieces'&&req.method==='GET')return send(res,200,{rows:rollEnds.find(user,url.searchParams.get('q')||'',url.searchParams.get('stock')==='1')});
+    if(p==='/api/roll-ends/piece'&&req.method==='POST')return send(res,200,rollEnds.createPiece(user,await readJson(req)));
+    if(p==='/api/roll-ends/remove'&&req.method==='POST')return send(res,200,rollEnds.removePiece(user,await readJson(req)));
     if(p==='/clearance'||p.startsWith('/api/clearance')){if(!shopUser)return fail(res,403,'forbidden','Shop access required.');try{if(p==='/clearance'&&req.method==='GET')return page(res,pub('clearance.html'));if(p==='/api/clearance'&&req.method==='GET')return send(res,200,await clearance.list(user));if(p==='/api/clearance/receive'&&req.method==='POST')return send(res,200,await clearance.receive(user,await readJson(req)));if(p==='/api/clearance/reconcile'&&req.method==='POST')return send(res,200,await clearance.reconcile(user,await readJson(req)));}catch(e){return fail(res,e.status||409,'clearance',e.message);}return fail(res,405,'method','Not allowed.');}
     if(p==='/low-stock'&&req.method==='GET'){if(!shopUser)return fail(res,403,'forbidden','Shop access required.');return page(res,pub('low-stock.html'));}
     if(p==='/api/low-stock'&&req.method==='GET')return send(res,200,lowStock.list(user));
@@ -494,7 +501,7 @@ function create(opts){
     if(p==='/goods-in-office'&&req.method==='GET')return page(res,pub('goods-in.html'));
     if(p==='/api/goods-in/office'&&req.method==='GET')return send(res,200,goodsIn.list(user,true));
     if(p==='/api/goods-in/cost'&&req.method==='POST')return send(res,200,await goodsIn.setCost(user,await readJson(req)));
-    if(p==='/api/goods-in/valuation'&&req.method==='GET')return send(res,200,await goodsIn.valuation(user));
+    if(p==='/api/goods-in/valuation'&&req.method==='GET'){const v=await goodsIn.valuation(user),ends=rollEnds.value(user);return send(res,200,{...v,rollEnds:ends,knownValue:Math.round((v.knownValue+ends.knownCost)*100)/100,productsValue:v.knownValue});}
     if(p==='/inbox'&&req.method==='GET')return page(res,pub('operations-inbox.html'));
     if(p==='/api/operations-inbox/status'&&req.method==='GET')return send(res,200,operationsInbox.status(user));
     if(p==='/api/operations-inbox'&&req.method==='GET')return send(res,200,operationsInbox.list(user,Object.fromEntries(url.searchParams)));
@@ -567,7 +574,7 @@ function create(opts){
   const backupBeat=setInterval(()=>backup.tick().catch(()=>{}),Number(env.BACKUP_CHECK_MS)||600000);backupBeat.unref();
   const costBeat=setInterval(()=>{try{financePrivacy.make({st,L,now}).refresh();}catch(e){log('Owner cost refresh failed');}},60000);costBeat.unref();
   const beat = setInterval(() => listeners.forEach(r => { try { r.write(': keep\n\n'); } catch (e) {} }), 25000); beat.unref();
-  return { server, store:st, backup, ensureUser, version:VERSION, rules:L, commands:cmds, autoOrders, supplierMail, lowStock, dropLive(){ listeners.forEach(r => { try { r.end(); } catch (e) {} }); listeners.clear(); }, close(){ textCredit.stop();trade.close(); clearInterval(beat); clearInterval(backupBeat); clearInterval(costBeat); clearInterval(teamBeat); cmds.stop(); supplierMail.stop(); autoOrders.stop(); lowStock.stop(); operationsInbox.stop(); performance.stop(); listeners.forEach(r => { try { r.end(); } catch (e) {} }); server.closeAllConnections && server.closeAllConnections(); server.close(); st.close(); },
+  return { server, store:st, backup, ensureUser, version:VERSION, rules:L, commands:cmds, rollEnds, autoOrders, supplierMail, lowStock, dropLive(){ listeners.forEach(r => { try { r.end(); } catch (e) {} }); listeners.clear(); }, close(){ textCredit.stop();trade.close(); clearInterval(beat); clearInterval(backupBeat); clearInterval(costBeat); clearInterval(teamBeat); cmds.stop(); supplierMail.stop(); autoOrders.stop(); lowStock.stop(); operationsInbox.stop(); performance.stop(); listeners.forEach(r => { try { r.end(); } catch (e) {} }); server.closeAllConnections && server.closeAllConnections(); server.close(); st.close(); },
     /* for the owner's tools and the tests */
     disableUser(id){ const u = q.userById.get(id); if (u){ q.setUser.run(u.name, u.role, 0, id); q.dropSessionsOf.run(id); } } };
 }

@@ -85,6 +85,8 @@ function make(){
     }
     if (op === 'OpsShop') return {shop:{name:'Innovation Flooring Direct', myshopifyDomain:DOMAIN}, locations:{nodes:[{id:'gid://shopify/Location/1', name:'South Elgin Place', isActive:true}]}};
     if (op === 'OpsInbox') return Object.assign(base, {orders:{nodes:[order]}});
+    /* the office's stock value reads every stocked variant: the stand-in has none with costs, so the value is the shop's own roll ends */
+    if (op === 'GoodsInSearch') return Object.assign(base, {productVariants:{pageInfo:{hasNextPage:false, endCursor:null}, nodes:[]}});
     /* the walk-in floor picker: a few floors of each kind, and the underlays that share their search words */
     if (op === 'OpsCatalogue') return Object.assign(base, {products:{pageInfo:{hasNextPage:false, endCursor:null}, nodes:[Object.assign({tags:[]}, variant().product, {variants:{nodes:[variant()]}}), Object.assign({tags:[]}, laminate2().product, {variants:{nodes:[laminate2()]}}), Object.assign({tags:[]}, wood().product, {variants:{nodes:[wood()]}}), Object.assign({tags:['attached_underlay','flooring_type_spc']}, spc().product, {variants:{nodes:[spc()]}}), Object.assign({tags:[]}, carpet(), {variants:{nodes:rolls()}})].concat(state.widthCarpet ? [widthCarpet()] : []).concat(underlays().map(u => Object.assign({tags:[]}, u)))}});
     if (op === 'OpsSearch' && /accessory_/.test(String(vars.q || ''))){ const q = String(vars.q); state.accSearches = (state.accSearches || []).concat([q]);

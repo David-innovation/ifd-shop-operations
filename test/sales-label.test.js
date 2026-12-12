@@ -44,10 +44,24 @@ test('the product label: price against RRP, the saving, and three rooms; or the 
  const odd=S.render({kind:'product',name:'<script>alert(1)</script>',line:'"quoted" & <b>bold</b>',price:10});assert.doesNotMatch(odd,/<script>alert|<b>bold/);assert.match(odd,/&quot;quoted&quot; &amp;/);
  assert.throws(()=>S.read({kind:'product',name:'',price:10}),e=>e.code==='sales_label'&&/name/.test(e.message));assert.throws(()=>S.read({kind:'product',name:'X',price:0}),e=>/no price/.test(e.message));
 });
-test('the roll end label: the piece, its size, its RRP and its price now',()=>{
- const d=S.read({kind:'rollend',name:'Sirius',colour:'Linen',len:'2.3',wid:'4',rrp:'367.90',price:'150'});
- assert.deepEqual(d,{kind:'rollend',name:'Sirius',colour:'Linen',len:2.3,wid:4,area:9.2,price:150,rrp:367.9,save:217.9,pct:59});
- const html=S.render({kind:'rollend',name:'Sirius',colour:'Linen',len:'2.3',wid:'4',rrp:'£367.90',price:'150'});
- for(const want of [/<title>Roll end label · Sirius<\/title>/,/Roll end/,/Sirius, Linen/,/One piece only\. Take it away today\./,/2\.30 m × 4\.00 m/,/9\.20/,/RRP <span class="strike">£367\.90<\/span>/,/£150<span[^>]*>\.00<\/span>/,/for the whole piece/,/That is £16\.30 a square metre/,/£217\.90/,/59% off/,/Sold as seen/])assert.match(html,want);
- for(const bad of [{rrp:100,price:150},{rrp:150,price:150},{len:0},{wid:9},{price:0},{name:''}])assert.throws(()=>S.read({kind:'rollend',name:'Sirius',len:2.3,wid:4,rrp:367.9,price:150,...bad}),e=>e.code==='sales_label');
+test('a floor’s label gives downstairs rooms, because most people have carpet upstairs',()=>{
+ const up=S.read({kind:'product',name:'Sirius',price:'23.43',rrp:'39.99'}),down=S.read({kind:'product',name:'Riverstone Oak',price:'24.99',rrp:'34.99',where:'down'});
+ assert.deepEqual(up.rooms.map(r=>r.n),['Bedroom','Living room','Whole upstairs']);assert.deepEqual(down.rooms.map(r=>[r.n,r.s,r.ours,r.save]),[['Kitchen','3 m × 4 m',299.88,120],['Living room','4 m × 5 m',499.8,200],['Whole downstairs','50 m²',1249.5,500]]);
+ const html=S.render({kind:'product',name:'Riverstone Oak',line:'Waterproof floor',price:'24.99',where:'down'});assert.match(html,/Kitchen/);assert.match(html,/Whole downstairs/);assert.doesNotMatch(html,/Bedroom|upstairs/);
+ assert.doesNotMatch(S.render({kind:'product',name:'Sirius',price:'23.43'}),/Kitchen|downstairs/);
+});
+test('the roll end label: the piece, its size, its stock code, its RRP and its price now; no square metres',()=>{
+ const q={kind:'rollend',code:'RE-000012',name:'Sirius',colour:'Linen',len:'2.3',wid:'4',rrp:'367.90',price:'150'},d=S.read(q);
+ assert.deepEqual(d,{kind:'rollend',code:'RE-000012',name:'Sirius',colour:'Linen',len:2.3,wid:4,price:150,rrp:367.9,save:217.9,pct:59});
+ const html=S.render({...q,rrp:'£367.90'});
+ for(const want of [/<title>Roll end label · Sirius<\/title>/,/Roll end/,/Sirius, Linen/,/One piece only\. Take it away today\./,/2\.30 m × 4\.00 m/,/Stock code/,/id="code"[^>]*>RE-000012</,/RRP <span class="strike">£367\.90<\/span>/,/£150<span[^>]*>\.00<\/span>/,/for the whole piece/,/£217\.90/,/59% off/,/Sold as seen/])assert.match(html,want);
+ assert.doesNotMatch(html,/square metre|m²|9\.20/,'a roll end is sold by the piece: its size is enough');
+ /* every roll end label carries the code of a piece on the stock list */
+ assert.throws(()=>S.read({...q,code:''}),e=>e.code==='sales_label'&&/stock code/.test(e.message));assert.throws(()=>S.read({...q,code:'SIRIUS'}),e=>e.code==='sales_label');
+ for(const bad of [{rrp:100,price:150},{rrp:150,price:150},{len:0},{wid:9},{price:0},{name:''}])assert.throws(()=>S.read({...q,...bad}),e=>e.code==='sales_label');
+});
+test('a roll end on a sale is one line carrying its code, at the price on its label',()=>{
+ const r={code:'RE-000012',name:'Sirius',colour:'Linen',length:2.3,width:4,rrp:367.9,price:150};
+ assert.deepEqual(plain(L.rollEndLine(r)),{kind:'pick',rollEnd:'RE-000012',title:'Roll end RE-000012: Sirius, Linen',sub:'2.30 m × 4.00 m. One piece, sold as seen.',qty:1,unit:'items',price:150});
+ assert.equal(L.rollEndText({name:'Apollo Plus',colour:''}),'Apollo Plus');assert.equal(L.rollEndSize({length:3,width:3.66}),'3.00 m × 3.66 m');
 });

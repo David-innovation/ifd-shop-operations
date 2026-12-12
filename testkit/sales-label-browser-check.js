@@ -1,6 +1,7 @@
 'use strict';
 /* Sales labels from stock search: the shop is told a product's price, RRP and saving, makes an A5 sales label from
-   them, and types in a roll end label. Run with:
+   them, and types in a roll end label. A roll end goes on shop stock with a code, is found by that code or its name
+   when selling, and comes off stock when the sale is saved. Run with:
    PLAYWRIGHT=/opt/npm-tools/node_modules/playwright CHROME=/usr/bin/google-chrome node testkit/sales-label-browser-check.js [screenshot folder]
    Made-up stock only; the stand-in Shopify is used so nothing real is touched. Prices come from the real price list. */
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
@@ -49,29 +50,105 @@ const OUT = process.argv[2] || process.env.SHOTS || '';
   await label.close();
   await modal.getByRole('button', {name:'Not now', exact:true}).click();
 
-  /* 3. a roll end label is typed in: what it is, colour, size, RRP and price now */
+  /* 3. a roll end label is typed in: what it is, colour, size, RRP and price now. Making it puts the piece on shop stock with a code */
+  const owner = {role:'owner', name:'David', id:'o1'};
   await page.getByRole('button', {name:'Roll end label', exact:true}).first().click(); await page.waitForSelector('#rollEndForm');
   await page.fill('#reName', 'Sirius'); await page.fill('#reColour', 'Linen'); await page.fill('#reLen', '2.3'); await page.fill('#reWid', '4');
   await page.fill('#reRrp', '100'); await page.fill('#rePrice', '150'); await modal.getByRole('button', {name:'Make the label', exact:true}).click(); await said(/The RRP has to be more than the price now/);
-  await page.fill('#reRrp', '367.90'); assert.match(await page.locator('#reSum').innerText(), /2\.30 × 4\.00 m is 9\.20 m²\. The customer saves £217\.90, 59% off\./);
-  label = await popup(() => modal.getByRole('button', {name:'Make the label', exact:true}).click());
+  assert.equal(app.rollEnds.find(owner, '').length, 0, 'nothing goes on stock until the label is right');
+  await page.fill('#reRrp', '367.90'); t = await page.locator('#reSum').innerText(); assert.match(t, /The piece is 2\.30 × 4\.00 m\. The customer saves £217\.90, 59% off\./); assert.doesNotMatch(t, /m²/);
+  await modal.getByRole('button', {name:'Make the label', exact:true}).click(); await page.waitForSelector('#rollEndMade');
+  assert.equal(await page.locator('#rollEndCode').innerText(), 'RE-000001'); t = await modal.innerText();
+  for (const want of [/Roll end RE-000001 is on shop stock/, /Sirius, Linen · 2\.30 m × 4\.00 m/, /£150\.00\s+price now/i, /To sell it, search RE-000001 or its name in a sale\. Saving that sale takes it off shop stock/]) assert.match(t, want);
+  if (OUT) await modal.locator('.dlg').screenshot({path:path.join(OUT, '5-roll-end-on-stock.png')});
+  label = await popup(() => modal.getByRole('link', {name:'Print the label', exact:true}).click());
   t = await label.locator('#label').innerText();
-  for (const want of [/ROLL END/i, /SIRIUS, LINEN/i, /One piece only\. Take it away today\./, /2\.30 M × 4\.00 M/i, /9\.20\s+square metres/i, /RRP £367\.90/, /Now\s+£150\s*\.00\s+for the whole piece/i, /You save\s+£217\.90\s+59% off/i, /Sold as seen/]) assert.match(t, want);
+  for (const want of [/ROLL END/i, /SIRIUS, LINEN/i, /One piece only\. Take it away today\./, /2\.30 M × 4\.00 M/i, /Stock code\s+RE-000001/i, /RRP £367\.90/, /Now\s+£150\s*\.00\s+for the whole piece/i, /You save\s+£217\.90\s+59% off/i, /Sold as seen/]) assert.match(t, want);
+  assert.doesNotMatch(t, /square metre|m²|9\.20/i, 'a roll end label gives the size, not square metres');
+  { const box = await label.locator('#label').boundingBox(), code = await label.locator('#code').boundingBox(), size = await label.locator('#size').boundingBox(); assert.ok(size.x + size.width < code.x, 'the size and the code do not run into each other'); assert.ok(code.x + code.width <= box.x + box.width, 'the code is inside the label'); }
   if (OUT) await label.locator('#label').screenshot({path:path.join(OUT, '3-roll-end-label.png')});
-  await label.close();
+  await label.close(); await modal.getByRole('button', {name:'Close', exact:true}).last().click();
+  assert.deepEqual(app.rollEnds.find(owner, '', true).map(r => [r.code, r.name, r.colour, r.length, r.width, r.rrp, r.price, r.status]), [['RE-000001', 'Sirius', 'Linen', 2.3, 4, 367.9, 150, 'stock']]);
 
-  /* 4. with an RRP on file, as Sirius has in the real price list, the label shows the saving and the room examples */
+  /* 4. stock search finds the roll end by its code and by its name */
+  await page.fill('#stockSearch', 'RE-000001'); await page.press('#stockSearch', 'Enter'); await page.waitForSelector('#rollEndStock'); t = await page.locator('#rollEndStock').innerText();
+  for (const want of [/Roll ends · 1/, /RE-000001 · Sirius, Linen/, /2\.30 m × 4\.00 m · £150\.00 the piece · RRP £367\.90/, /In stock/i, /Print label/]) assert.match(t, want);
+  await page.fill('#stockSearch', 'sirius'); await page.press('#stockSearch', 'Enter'); await page.waitForSelector('#rollEndStock'); await page.locator('button.row', {hasText:'Sirius'}).first().waitFor();
+  if (OUT) await page.screenshot({path:path.join(OUT, '6-stock-search-roll-end.png')});
+
+  /* 5. a walk-in: the roll end comes up in New quote's floor search, and is sold on a direct sale at its label price */
+  await page.evaluate(() => { location.hash = '#today'; }); await page.getByRole('button', {name:/^New quote/}).first().click(); await modal.getByLabel('Room name 1').waitFor();
+  await modal.getByLabel('Find product for room 1').fill('sirius'); await modal.locator('.result.tone-rollend button').waitFor();
+  assert.match(await modal.locator('.result.tone-rollend').innerText(), /Roll end RE-000001 · Sirius, Linen · 2\.30 m × 4\.00 m · £150\.00 the piece/);
+  /* an ordinary floor search is unchanged: products, no roll end */
+  await modal.getByLabel('Find product for room 1').fill('kens'); await modal.locator('.walkin-catalogue-results .result button', {hasText:'Kensington'}).first().waitFor(); assert.equal(await modal.locator('.result.tone-rollend').count(), 0);
+  await modal.getByLabel('Find product for room 1').fill('re1'); await page.waitForFunction(() => document.querySelectorAll('#modal .walkin-catalogue-results .result').length === 1 && !!document.querySelector('#modal .result.tone-rollend'));
+  await modal.locator('.result.tone-rollend button').click(); await page.waitForSelector('#walkinRollEnd');
+  assert.match(await page.locator('#walkinRollEnd').innerText(), /Roll end RE-000001 is one piece at £150\.00\./);
+  if (OUT) await modal.locator('.walkin-picker').screenshot({path:path.join(OUT, '7-walk-in-roll-end.png')});
+  await modal.getByRole('button', {name:'Sell RE-000001 on a direct sale', exact:true}).click(); await page.waitForSelector('#ln-re-RE-000001');
+  t = await page.locator('#ln-re-RE-000001').innerText();
+  for (const want of [/Roll end RE-000001: Sirius, Linen/, /2\.30 m × 4\.00 m\. One piece, sold as seen\./, /£150\.00\s+for the whole piece, the price on its label/, /Saving this sale takes RE-000001 off shop stock/]) assert.match(t, want);
+  assert.equal(await page.locator('#ln-re-RE-000001 input').count(), 0, 'the price of a roll end is not typed in on the sale');
+  /* it is one piece: searching again does not offer it a second time on the same sale */
+  await page.fill('#saleProduct', 'RE-000001'); await page.press('#saleProduct', 'Enter'); await said(/Nothing found/); assert.equal(await modal.locator('.rollend-pick').count(), 0);
+  await page.fill('#saleName', 'Rhona Rollend'); await page.fill('#salePhone', '07700 900555');
+  await modal.locator('.seg button', {hasText:'Collection'}).click();
+  const today = await page.evaluate(() => window.IFDLogic.todayISO()); await page.evaluate(d => { const e = document.querySelector('#saleDate'); e.value = d; e.dispatchEvent(new Event('change', {bubbles:true})); }, today);
+  await modal.locator('.radio', {hasText:'Supply only'}).locator('input').check(); await page.fill('#salePaid', '150');
+  if (OUT) await modal.locator('.dlg').screenshot({path:path.join(OUT, '8-direct-sale-roll-end.png')});
+  await modal.getByRole('button', {name:'Save the sale', exact:true}).click();
+  await page.waitForFunction(() => !document.querySelector('#saleProduct'), null, {timeout:15000});
+  const sold = app.store.list('jobs').map(j => j.data).find(j => Object.values(j.lines || {}).some(l => l.rollEnd === 'RE-000001')); assert.ok(sold, 'the sale is saved as a job');
+  const line = Object.values(sold.lines).find(l => l.rollEnd); assert.equal(line.hold, 'pick'); assert.equal(line.price, 150); assert.equal(line.qty, 1); assert.equal(sold.total, 150); assert.equal(sold.customer.name, 'Rhona Rollend');
+  /* saving the sale took it off shop stock */
+  assert.deepEqual(app.rollEnds.find(owner, '', true), []); assert.equal(app.rollEnds.find(owner, 'RE-000001')[0].status, 'sold'); assert.equal(app.rollEnds.find(owner, 'RE-000001')[0].sold.customer, 'Rhona Rollend');
+  await page.evaluate(() => { document.querySelector('#modal').hidden = true; document.querySelector('#modal').replaceChildren(); location.hash = '#stock'; }); await page.waitForSelector('#stockSearch');
+  await page.fill('#stockSearch', 'RE-000001'); await page.press('#stockSearch', 'Enter'); await page.waitForSelector('#rollEndStock'); t = await page.locator('#rollEndStock').innerText();
+  assert.match(t, /Sold on \S+ · Rhona Rollend/); assert.doesNotMatch(t, /Print label|In stock/i);
+
+  /* 6. the Roll ends page: what is in shop stock and what it comes to; a piece comes off without a sale only with a reason */
+  app.rollEnds.createPiece(owner, {key:'check-piece-0002', name:'Apollo Plus', colour:'Dove', length:3, width:5, rrp:300, price:120});
+  const ends = await ctx.newPage(); ends.on('pageerror', e => errors.push(e.message)); await ends.goto(base + '/roll-ends'); await ends.waitForSelector('#piece-RE-000002');
+  assert.match(await ends.locator('#summary').innerText(), /1 roll end piece in shop stock · £120\.00 at their price now/);
+  assert.match(await ends.locator('#piece-RE-000001').innerText(), /Sold[\s\S]*Rhona Rollend/); assert.equal(await ends.locator('#piece-RE-000001 button').count(), 0);
+  t = await ends.locator('#piece-RE-000002').innerText(); for (const want of [/RE-000002/, /In shop stock/, /Apollo Plus, Dove/, /3\.00 × 5\.00 m · one piece/, /£120\.00 the piece · RRP £300\.00/, /Print the sale label/]) assert.match(t, want);
+  if (OUT) await ends.screenshot({path:path.join(OUT, '9-roll-ends-page.png'), fullPage:true});
+  /* the owner's stock value counts roll ends: at cost where the price list knows the range, and at their label prices */
+  const office = await ctx.newPage(); office.on('pageerror', e => errors.push(e.message)); await office.goto(base + '/goods-in-office'); await office.locator('#value').click();
+  await office.waitForFunction(() => /Roll ends:/.test(document.querySelector('#valueText').textContent), null, {timeout:15000}); t = await office.locator('#valueText').innerText();
+  assert.match(t, /Roll ends: 1 piece in stock, 15\.00 m²\. £142\.20 of the value above is roll ends at cost\. At the prices on their labels they come to £120\.00 including VAT \(RRP £300\.00\)\./);
+  if (OUT) await office.locator('#officeSummary').screenshot({path:path.join(OUT, '10-stock-value.png')});
+  await office.close();
+  await ends.locator('#piece-RE-000002').getByRole('button', {name:'Take off stock', exact:true}).click(); await ends.locator('#piece-RE-000002').getByRole('button', {name:'Take RE-000002 off stock', exact:true}).click();
+  await ends.waitForFunction(() => /Say why it is coming off stock/.test(document.querySelector('#message').textContent));
+  await ends.locator('#piece-RE-000002 input').fill('Water damaged, binned'); await ends.locator('#piece-RE-000002').getByRole('button', {name:'Take RE-000002 off stock', exact:true}).click();
+  await ends.waitForFunction(() => /RE-000002 is off shop stock/.test(document.querySelector('#message').textContent));
+  assert.match(await ends.locator('#summary').innerText(), /0 roll end pieces in shop stock/); assert.match(await ends.locator('#piece-RE-000002').innerText(), /Off stock[\s\S]*Taken off stock by David: Water damaged, binned/);
+  await ends.close();
+
+  /* 7. with an RRP on file, as Sirius has in the real price list, the label shows the saving and the room examples */
   const q = o => base + '/sales-label?' + Object.entries(o).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
   const plain = await ctx.newPage(); await plain.goto(q({kind:'product', name:'Sirius', line:'Thick, warm and you can clean it with bleach', details:'Deep frisé carpet with an 18 mm pile. 20 year stain and wear warranty. 12 colours, 3, 4 and 5 m wide.', price:23.43, rrp:39.99})); await plain.evaluate(() => document.fonts.ready); t = await plain.locator('#label').innerText();
   for (const want of [/RRP £39\.99 per m²/, /£23\s*\.43/, /You save\s+£16\.56\s+a square metre/i, /What that saves in your home/, /Bedroom\s+3 m × 4 m\s+RRP £479\.88\s+£281\.16\s+SAVE £198\.72/i, /Whole upstairs\s+50 m²\s+RRP £1,999\.50\s+£1,171\.50\s+SAVE £828\.00/i]) assert.match(t, want);
   if (OUT) await plain.locator('#label').screenshot({path:path.join(OUT, '2-sales-label.png')});
-  await plain.goto(q({kind:'product', name:'Riverstone Oak', line:'Waterproof floor', details:'6.5 mm SPC click flooring. Underlay already attached.', price:24.99})); await plain.evaluate(() => document.fonts.ready); t = await plain.locator('#label').innerText();
-  assert.match(t, /WATERPROOF FLOOR/i); assert.match(t, /What it costs in your home/); assert.doesNotMatch(t, /RRP|save/i); assert.match(t, /Living room\s+4 m × 5 m\s+£499\.80/);
-  if (OUT) await plain.locator('#label').screenshot({path:path.join(OUT, '4-label-no-rrp.png')});
-  assert.equal((await plain.request.get(base + '/sales-label?kind=rollend&name=X&len=2&wid=4&rrp=10&price=20')).status(), 400);
+  /* a roll end label cannot be made from a typed address: only from a piece on the stock list */
+  assert.equal((await plain.request.get(base + '/sales-label?kind=rollend&name=X&len=2&wid=4&rrp=30&price=20')).status(), 404);
+  assert.equal((await plain.request.get(base + '/sales-label?kind=rollend&code=RE-000002')).status(), 409, 'a piece taken off stock has no label');
+  assert.equal((await plain.request.get(base + '/sales-label?kind=rollend&code=RE-000001')).status(), 200, 'a sold piece’s label can be printed again');
   await plain.close();
+
+  /* 8. a floor's label gives downstairs rooms: most people have carpet upstairs */
+  await page.evaluate(() => { const sh = document.querySelector('#sheet'); if (sh) sh.hidden = true; }); await page.goto(base + '/#stock'); await page.waitForSelector('#stockSearch');
+  await page.fill('#stockSearch', 'kensington'); await page.press('#stockSearch', 'Enter');
+  await page.locator('button.row', {hasText:'Kensington'}).first().click(); await page.waitForSelector('#labelFigs');
+  await modal.getByRole('button', {name:'Make a sales label', exact:true}).click(); await page.waitForSelector('#salesLabelForm');
+  label = await popup(() => modal.getByRole('button', {name:'Make the label', exact:true}).click()); t = await label.locator('#label').innerText();
+  for (const want of [/KENSINGTON OAK/i, /Kitchen\s+3 m × 4 m/i, /Living room\s+4 m × 5 m/i, /Whole downstairs\s+50 m²/i]) assert.match(t, want); assert.doesNotMatch(t, /Bedroom|upstairs/i);
+  if (OUT) await label.locator('#label').screenshot({path:path.join(OUT, '4-floor-label-downstairs.png')});
+  await label.close();
 
   assert.deepEqual(errors, []);
   await browser.close(); await new Promise(r => app.server.close(r));
-  console.log('PASS sales labels: price, RRP and saving in stock search, an A5 sales label, a typed roll end label');
+  console.log('PASS sales labels and roll end stock: product labels (upstairs rooms for carpet, downstairs for floors), a roll end goes on shop stock with a code, is found in stock search and New quote, is sold on a direct sale and comes off stock, counts in the stock value');
 })().catch(e => { console.error(e); process.exit(1); });
