@@ -1737,6 +1737,79 @@ window.IFDLogic = (function(){
   function measureVisit(job){ return preOf(job).filter(function(v){ return v.status === 'booked' && (v.kind === 'measure' || v.kind === 'both'); })[0] || null; }
   function visitWord(kind){ return kind === 'subfloor' ? 'subfloor inspection' : kind === 'template' ? 'template visit' : kind === 'gripfill' ? 'Gripfill visit' : 'measure'; }
   function measurePending(job){ return preSale(job) && !quotesOf(job).length && !!measureVisit(job) && !preOf(job).some(function(v){ return v.status === 'done'; }); }
+  /* ---------- moves: who moved what, when and why ----------
+     Nothing is moved or cancelled without a record. A move says what moved, from when to when, whether the customer
+     asked or it was the shop's own reason (which has to be typed), and who did it. The record is kept on the job for
+     good: it is how a customer who keeps moving, or a member of staff who keeps having to move things, shows up.
+     Three places write moves: the shop's own screens (job.moves), an estimator moving a visit from their page
+     (job.visitMoves) and a fitting rescheduled from the diary or a fitter's page (fitterWork.events). */
+  var MOVE_CUSTOMER = 'Customer requested a change', MOVE_MIN_REASON = 5;
+  function visitName(kind){ return kind === 'measure' ? 'Measure' : PRE_KINDS[kind] || 'Visit'; }
+  function movesOf(job){
+    var out = [], pre = (job && job.pre) || {}, own = (job && job.moves) || {}, vis = (job && job.visitMoves) || {}, ev = (job && job.fitterWork && job.fitterWork.events) || {};
+    Object.keys(own).forEach(function(k){ var m = own[k]; if (m && m.at) out.push(Object.assign({k:k, source:'shop', kind:'move'}, m)); });
+    Object.keys(vis).forEach(function(k){ var e = vis[k]; if (!e || !e.at) return; var v = pre[e.visitId] || {};
+      out.push({k:'v' + k, source:'estimator', kind:'move', at:e.at, by:e.by || '', byName:e.byName || '', what:visitName(v.kind), visitId:e.visitId, from:e.from, to:e.date, toSlot:e.slot || '',
+        asked:e.reason === MOVE_CUSTOMER ? 'customer' : 'shop', reason:e.reason === MOVE_CUSTOMER ? String(e.note || '') : String(e.reason || '') + (e.note ? ': ' + e.note : '')}); });
+    Object.keys(ev).forEach(function(k){ var e = ev[k]; if (!e || !e.at || !e.rescheduled) return; var why = String(e.note || e.reason || ''), cust = e.reason === MOVE_CUSTOMER;
+      out.push({k:'f' + k, source:'fitting', kind:'move', at:e.at, by:e.by || '', byName:e.byName || '', what:e.purpose === 'return' ? 'Return visit' : e.purpose === 'preparation' ? 'Floor preparation' : 'Fitting', from:e.from, to:e.date, toSlot:e.slot || '',
+        asked:cust ? 'customer' : 'shop', reason:cust ? why.replace(MOVE_CUSTOMER, '').replace(/^[:\s]+/, '') : why}); });
+    return out.sort(function(a, b){ return String(a.at).localeCompare(String(b.at)); });
+  }
+  /* how many times, and by whom: cancellations are counted apart from moves */
+  function moveCounts(job){
+    var c = {moves:0, customer:0, shop:0, none:0, cancels:0, cancelsCustomer:0};
+    movesOf(job).forEach(function(m){
+      if (m.kind === 'cancel'){ c.cancels++; if (m.asked === 'customer') c.cancelsCustomer++; return; }
+      c.moves++; if (m.asked === 'customer') c.customer++; else if (m.asked === 'shop') c.shop++; else c.none++;
+    });
+    return c;
+  }
+  /* the same customer on any job: matched on their mobile, or their email when there is no number */
+  function customerKey(job){ var c = (job && job.customer) || {}, d = String(c.phone || '').replace(/\D/g, ''); return d.length >= 9 ? 'p' + d.slice(-9) : c.email ? 'e' + String(c.email).trim().toLowerCase() : ''; }
+  function customerMoves(jobs, job){
+    var key = customerKey(job), out = {customer:0, cancels:0, jobs:0}; if (!key) { var own = moveCounts(job); return {customer:own.customer, cancels:own.cancelsCustomer, jobs:own.customer || own.cancelsCustomer ? 1 : 0}; }
+    (jobs || []).forEach(function(j){ if (customerKey(j) !== key) return; var c = moveCounts(j); if (c.customer || c.cancelsCustomer) out.jobs++; out.customer += c.customer; out.cancels += c.cancelsCustomer; });
+    return out;
+  }
+  /* one move in plain words */
+  function moveText(m){
+    var d = function(x){ return validISO(x) ? fmtDay(x) : 'no day'; }, what = m.what || 'Booking', s;
+    if (m.kind === 'cancel') s = what + (validISO(m.from) ? ' on ' + d(m.from) : '') + ' cancelled';
+    else if (m.kind === 'reassign' || (m.from && m.from === m.to && m.fromWho !== m.toWho)) s = what + ' on ' + d(m.to || m.from) + ' passed from ' + (m.fromWho || 'nobody') + ' to ' + (m.toWho || 'nobody');
+    else if (m.from && m.from === m.to) s = what + ' on ' + d(m.to) + ' changed from ' + (m.fromSlot || 'any time') + ' to ' + (m.toSlot || 'any time');
+    else s = what + ' moved from ' + d(m.from) + ' to ' + d(m.to) + (m.toSlot ? ' ' + m.toSlot : '') + (m.toWho && m.fromWho && m.toWho !== m.fromWho ? ', now with ' + m.toWho + ' (was ' + m.fromWho + ')' : '');
+    s += '. ' + (m.asked === 'customer' ? 'The customer asked' + (m.reason ? ': ' + m.reason : '') : m.asked === 'shop' ? 'Not the customer. Reason: ' + (m.reason || 'none typed') : 'No reason was recorded');
+    return s.replace(/[.\s]+$/, '') + '.' + (m.byName ? ' Done by ' + m.byName + '.' : '');
+  }
+  /* is a move record complete enough to save: the customer asked, or a typed reason, and a name */
+  function moveProblem(m){
+    if (!m || (m.asked !== 'customer' && m.asked !== 'shop')) return 'Say why: the customer asked, or another reason.';
+    if (m.asked === 'shop' && String(m.reason || '').trim().length < MOVE_MIN_REASON) return 'Type the reason. A few words is enough, but it has to be written down.';
+    if (!String(m.byName || '').trim()) return 'Put your name in, so the job shows who did this.';
+    return '';
+  }
+  /* what kind of thing a history line is, so the history can be read at a glance. New lines carry their kind; older
+     lines are told apart by their wording. */
+  var LOG_KINDS = {'move-customer':'Customer moved', 'move-shop':'Shop moved', 'move-none':'Moved, no reason', cancel:'Cancelled', booked:'Booked', sold:'Sold', money:'Money', quote:'Quote', message:'Message', stock:'Stock', measure:'Measure', done:'Done', back:'Sent back', note:'Note'};
+  function logKind(x){
+    var t = String((x && x.text) || ''), k = x && x.kind;
+    if (k === 'move') return /^cancel/.test(x.asked || '') ? 'cancel' : x.asked === 'customer' ? 'move-customer' : x.asked === 'shop' ? 'move-shop' : 'move-none';
+    if (k && LOG_KINDS[k]) return k;
+    if (/\bcancel/i.test(t)) return 'cancel';
+    if (/moved estimator visit|\bmoved from\b|\brescheduled\b|^Rebooked\b/i.test(t) || (/Customer agreed (fitting|return|preparation) visit/.test(t) && /(requested a change|delayed|illness|not ready|drying needed|No access|Other)/.test(t)))
+      return /Customer requested a change|customer asked/i.test(t) ? 'move-customer' : 'move-shop';
+    if (/^Sent back|Sent-back/i.test(t)) return 'back';
+    if (/said yes to the quote|accepted (the|their) quote|^Sold\b/i.test(t)) return 'sold';
+    if (/^Quote of|\bquote\b/i.test(t)) return 'quote';
+    if (/\bpaid\b|payment|deposit|refund|invoice|receipt|balance|cash|card\b/i.test(t)) return 'money';
+    if (/booked for|set for|in the diary|Pencilled in|Visit booked|Customer agreed|time slot|Arrival time|Assigned/i.test(t)) return 'booked';
+    if (/\bemail|\btext(ed)?\b|\bsms\b|message|sent to the customer/i.test(t)) return 'message';
+    if (/signed off|sign-off|Marked as|completed|finished/i.test(t)) return 'done';
+    if (/stock|allocated|picked|\bHeld\b|Released|cutting plan|\bcut\b|ordered|arrived|draft|roll\b/i.test(t)) return 'stock';
+    if (/measure|findings|verified|sizes|sketch|room|inspection|subfloor/i.test(t)) return 'measure';
+    return 'note';
+  }
   /* ---------- measures go in as soon as possible ----------
      A customer left waiting a week for a measure has a week to shop around. Every measure and subfloor check is booked
      for the soonest day, and never more than this many days ahead without the screen saying so. */
@@ -2295,7 +2368,7 @@ window.IFDLogic = (function(){
     levelFigures:levelFigures, isRoll:isRoll, unitFor:unitFor, fmtQty:fmtQty, ppmOf:ppmOf, rrpOf:rrpOf, rollPrice:rollPrice,
     linesOf:linesOf, stockLines:stockLines, payList:payList, paidOf:paidOf, balanceOf:balanceOf, shopTotal:shopTotal, creditOf:creditOf, fitterPaid:fitterPaid, fitterOwed:fitterOwed, owedText:owedText, receiptMessage:receiptMessage, fitterDue:fitterDue, quoteFitting:quoteFitting, longDay:longDay,
     MSG_STATE:MSG_STATE, MSG_TONE:MSG_TONE, MSG_KIND:MSG_KIND, msgsOf:msgsOf, msgWent:msgWent, msgWhen:msgWhen, msgsFor:msgsFor, msgFailed:msgFailed, msgText:msgText, bookingSnap:bookingSnap, confirmLast:confirmLast, confirmChanges:confirmChanges, confirmState:confirmState, confirmMessage:confirmMessage, confirmText:confirmText, confirmSubject:confirmSubject, confirmRevNo:confirmRevNo, bookingRev:bookingRev, snapChanges:snapChanges, cuttingInputKey:cuttingInputKey, cuttingApproved:cuttingApproved, underlayArea:underlayArea, cutSize:cutSize, prepNotes:prepNotes, preparationEstimate:preparationEstimate,preparationNotice:preparationNotice,subfloorNotice:subfloorNotice, arrivalLine:arrivalLine, receiptSubject:receiptSubject, receiptText:receiptText, accUnits:accUnits, accUnit:accUnit,
-    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, saleAsked:saleAsked, saleAnswers:saleAnswers, isPrepLabour:isPrepLabour, prepStock:prepStock, PREP_STOCK:PREP_STOCK, salesperson:salesperson, preSale:preSale, visitWord:visitWord, measureVisit:measureVisit, measurePending:measurePending, MEASURE_WITHIN_DAYS:MEASURE_WITHIN_DAYS, daysAhead:daysAhead, measureTooFar:measureTooFar, measureWaitNote:measureWaitNote, giveOut:giveOut, gripperPieces:gripperPieces, packStrips:packStrips, gripperNeed:gripperNeed, doorways:doorways, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
+    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, saleAsked:saleAsked, saleAnswers:saleAnswers, isPrepLabour:isPrepLabour, prepStock:prepStock, PREP_STOCK:PREP_STOCK, salesperson:salesperson, visitName:visitName, movesOf:movesOf, moveCounts:moveCounts, customerKey:customerKey, customerMoves:customerMoves, moveText:moveText, moveProblem:moveProblem, logKind:logKind, LOG_KINDS:LOG_KINDS, MOVE_CUSTOMER:MOVE_CUSTOMER, preSale:preSale, visitWord:visitWord, measureVisit:measureVisit, measurePending:measurePending, MEASURE_WITHIN_DAYS:MEASURE_WITHIN_DAYS, daysAhead:daysAhead, measureTooFar:measureTooFar, measureWaitNote:measureWaitNote, giveOut:giveOut, gripperPieces:gripperPieces, packStrips:packStrips, gripperNeed:gripperNeed, doorways:doorways, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
     canConfirmDiary:canConfirmDiary, canComplete:canComplete, hasShopifyDocs:hasShopifyDocs, warningsOf:warningsOf, searchJobs:searchJobs,
     needsArrival:needsArrival, arrivalConfirmed:arrivalConfirmed, arrivalState:arrivalState, triesOf:triesOf, visitsOf:visitsOf, BACK_REASONS:BACK_REASONS, backsOf:backsOf, backOpen:backOpen, backReason:backReason,
     FEATURE_STRIPS:FEATURE_STRIPS, featureStripItems:featureStripItems, PREMIUM_BAR_TYPES:PREMIUM_BAR_TYPES, PREMIUM_BAR_COLOURS:PREMIUM_BAR_COLOURS, PREMIUM_BARS:PREMIUM_BARS, barItems:barItems, supplierMissing:supplierMissing, supplierRisk:supplierRisk, stockAlarm:stockAlarm, STOCK_ALARM_DAYS:STOCK_ALARM_DAYS, supplierLead:supplierLead, BAR_KINDS:BAR_KINDS, specOf:specOf, specBars:specBars, toPrice:toPrice, quoted:quoted, CHASE_DAYS:CHASE_DAYS, CHASE_OUT:CHASE_OUT, quoteSent:quoteSent, chasesOf:chasesOf, quoteWait:quoteWait, quoteStage:quoteStage, orderNeeded:orderNeeded, onOrder:onOrder, cutsOf:cutsOf, toCut:toCut, quotesOf:quotesOf, quoteOf:quoteOf, quoteLines:quoteLines, quoteTotal:quoteTotal, quoteMessage:quoteMessage, quoteText:quoteText, quoteSubject:quoteSubject, quoteRef:quoteRef, quoteParts:quoteParts, quoteFeeNotice:quoteFeeNotice, fittingPackage:fittingPackage, jobFees:jobFees, wordsOf:wordsOf, DEFAULT_TERMS:DEFAULT_TERMS, DEFAULT_PREP:DEFAULT_PREP, quoteRows:quoteRows, PRICE_DEFAULTS:PRICE_DEFAULTS, PRICE_FIELDS:PRICE_FIELDS, PRICE_PLAIN:PRICE_PLAIN, priceList:priceList, discountsOf:discountsOf, floorKind:floorKind, choiceOf:choiceOf, woodRooms:woodRooms, catalogue:catalogue, roomUnderlays:roomUnderlays, packPlan:packPlan, packSignature:packSignature, covClash:covClash, discounted:discounted, isFitting:isFitting, hasSize:hasSize, firstName:firstName, lastFindings:lastFindings, HSL_RE:HSL_RE, hslOf:hslOf, hslArea:hslArea, hslText:hslText, stairRun:stairRun, carpetPlan:carpetPlan, walkinRoll:walkinRoll, joinText:joinText, planJoinText:planJoinText, joinCuts:joinCuts, JOIN_EXTRA:JOIN_EXTRA, roomWidths:roomWidths, planFor:planFor, carpetGroups:carpetGroups, supplyPlan:supplyPlan, cutPlanSignature:cutPlanSignature, CUT_EXTRA:CUT_EXTRA, pricingOf:pricingOf, saleMissing:saleMissing,
@@ -3643,13 +3716,22 @@ VIEWS.activity = function(){
     jobsArr().forEach(j => Object.keys(j.log || {}).forEach(k => rows.push(Object.assign({job:j}, j.log[k]))));
     S.activity.forEach(d => Object.keys(d.items || {}).forEach(k => rows.push(d.items[k])));
     rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
-    const top = rows.slice(0, 150);
+    const only = S.ui.actMoves === true, top = (only ? rows.filter(logIsMove) : rows).slice(0, 150);
     learnNames(Array.from(new Set(top.map(r => r.by))));
-    list.replaceChildren(listOf(top.map(r => h(r.job ? 'button' : 'div', {type:r.job ? 'button' : null, class:'row' + (r.job ? '' : ' static'), onclick:r.job ? () => openSheet(r.job.id) : null},
-      h('div', {class:'grow'}, h('div', {text:r.text}), h('div', {class:'sub', text:whenText(r.at) + ' · ' + nameOf(r.by) + (r.job ? ' · ' + ((r.job.customer || {}).name || '') + ' ' + r.job.ref : '')})))),
-      'Nothing logged yet', 'Every allocation, payment, stock change and completed job is listed here with who did it.'));
+    /* moved or cancelled in the last 30 days, added up: the customer, the shop (and who), or nobody said why */
+    const since = L.addDays(L.todayISO(), -30), recent = []; jobsArr().forEach(j => L.movesOf(j).forEach(m => { if (String(m.at).slice(0, 10) >= since) recent.push(m); }));
+    const cust = recent.filter(m => m.asked === 'customer').length, shop = recent.filter(m => m.asked === 'shop'), none = recent.filter(m => !m.asked).length, who = {};
+    shop.forEach(m => { const n = m.byName || 'No name'; who[n] = (who[n] || 0) + 1; });
+    const names = Object.keys(who).sort((a, b) => who[b] - who[a] || a.localeCompare(b)).map(n => n + ' ' + who[n]).join(', ');
+    list.replaceChildren(h('div', {class:'card', id:'moveTotals'}, h('h3', {text:'Moved or cancelled in the last 30 days'}),
+        recent.length ? h('div', {class:'meta'}, chip(recent.length + ' in all', 'info'), cust ? chip(cust + ' because the customer asked', 'warn') : null, shop.length ? chip(shop.length + ' for the shop’s own reasons', 'bad') : null, none ? chip(none + ' with no reason recorded', 'bad') : null) : h('p', {class:'muted', text:'Nothing has been moved or cancelled.'}),
+        names ? h('p', {class:'small', id:'moveNames', text:'Shop’s own reasons, by who did the move: ' + names + '.'}) : null,
+        h('div', {class:'seg sm', style:'max-width:360px;margin-top:8px'}, h('button', {type:'button', class:only ? '' : 'on', onclick:() => { S.ui.actMoves = false; draw(); }}, 'Everything'), h('button', {type:'button', id:'actMoves', class:only ? 'on' : '', onclick:() => { S.ui.actMoves = true; draw(); }}, 'Moves and cancellations'))),
+      listOf(top.map(r => h(r.job ? 'button' : 'div', {type:r.job ? 'button' : null, class:'row arow tone-' + logTone(r) + (r.job ? '' : ' static'), onclick:r.job ? () => openSheet(r.job.id) : null},
+      h('div', {class:'grow'}, h('div', {}, h('span', {class:'htag', text:logLabel(r)}), ' ' + r.text), h('div', {class:'sub', text:whenText(r.at) + ' · ' + nameOf(r.by) + (r.job ? ' · ' + ((r.job.customer || {}).name || '') + ' ' + r.job.ref : '')})))),
+      only ? 'Nothing has been moved or cancelled' : 'Nothing logged yet', 'Every allocation, payment, stock change, move and completed job is listed here with who did it.'));
   }
-  return {nodes:[h('div', {class:'head'}, h('div', {}, h('h1', {text:'Activity'}), h('p', {text:'The last 150 things anyone did.'}))), list], refresh:draw};
+  return {nodes:[h('div', {class:'head'}, h('div', {}, h('h1', {text:'Activity'}), h('p', {text:'The last 150 things anyone did. Moves and cancellations are in colour, with the reason.'}))), list], refresh:draw};
 };
 
 /* ---------- Setup ---------- */
@@ -3875,6 +3957,7 @@ function drawSheet(){
 
   const custCard = h('div', {class:'card'}, h('h3', {}, 'Customer'),
     h('dl', {class:'kv'},
+      moveSummary(job).length ? h('dt', {text:'Moves'}) : null, moveSummary(job).length ? h('dd', {id:'custMoves', class:'meta'}, moveSummary(job)) : null,
       L.salesperson(job).name ? h('dt', {text:'Salesperson'}) : null, L.salesperson(job).name ? h('dd', {id:'sheetSales', style:'font-weight:700', text:L.salesperson(job).name}) : null,
       h('dt', {text:'Phone'}), c.phone ? h('dd', {}, h('a', {href:'tel:' + String(c.phone).replace(/[^\d+]/g, ''), style:'font-weight:700', text:c.phone})) : h('dd', {text:'None given'}),
       h('dt', {text:'Email'}), h('dd', {text:c.email || 'None given'}),
@@ -4036,7 +4119,7 @@ function drawSheet(){
     h('div', {class:'panel-body'},
       backCard, warns.filter(w => !(bo && w.text.indexOf('Sent back by ') === 0) && !(confirmBanner && /^(Fitting confirmation not sent|Needs reconfirmation)/.test(w.text))).map(w => h('div', {class:'banner ' + w.tone}, h('p', {text:w.text}))),
       L.roomsOf(job).some(r=>(L.specOf(r)||{}).floor==='carpet') ? cuttingCard(job) : null, h('a',{class:'btn',href:'/job-layout?job='+encodeURIComponent(job.id),target:'_blank',rel:'noopener',text:'View / print connected room layout'}), job.measureHandover ? h('div',{class:'card'},h('h3',{text:'Estimator job package — review price & email'}),h('p',{text:'Measurements, room plans, products, accessories, preparation notes and customer signature are saved together below. Next: review the price and email the branded quote. The cutting plan and exact accessory amounts are worked out automatically.'}),btn('Review price & email quote',()=>quoteDialog(job),'pri'),h('p',{text:job.measureHandover.name+' · '+job.measureHandover.at}),h('p',{text:job.measureHandover.statement}),measureSignaturePicture(job.measureHandover),h('p',{text:'Rooms: '+job.measureHandover.rooms.map(r=>r.name).join(', ')}),h('p',{text:'Signed measurement record saved on this job. Check any later changes before pricing.'})) : null, toPriceBanner, orderBanner, cutBanner, confirmBanner, priceQuoteCard, msgsCard, customerSignCard, custCard, pricingCard, briefCard, itemsCard, checksCard(job), diaryCard, arrivalCard, visitsCard, backLog, moneyCard, notesCard, quoteCard, finishCard,
-      h('div', {class:'card'}, h('h3', {}, 'History'), h('div', {class:'log'}, logs.map(x => h('div', {text:whenText(x.at) + '  ' + nameOf(x.by) + ': ' + x.text}))))));
+      historyCard(job, logs)));
   /* Only what this stage of the job needs. A measure that is still to be done is the customer, the visit and what the
      visit is for. Until the customer has said yes, nothing about installation days, money or sign-off is shown. */
   S.ui.fullSheet = S.ui.fullSheet || {};
@@ -4061,25 +4144,99 @@ function drawSheet(){
   s.replaceChildren(panel);
   panel.querySelector('.panel-body').scrollTop = top;
 }
-/* ---------- a measure on its own: when, who, and the two things the shop does with it ---------- */
-async function cancelMeasure(job, v){
-  const others = L.preOf(job).filter(x => x.k !== v.k && x.status === 'booked').length, alone = L.preSale(job) && !L.quotesOf(job).length && !Object.keys(job.pay || {}).length && !others;
-  const patch = visitPatch(v, {status:'cancelled', cancelledAt:nowISO()}); if (alone) Object.assign(patch, {status:'cancelled', diary:false, cancelledAt:nowISO()});
-  try { await patchJob(job.id, patch, L.PRE_KINDS[v.kind] + (L.validISO(v.date) ? ' on ' + L.fmtDay(v.date) : '') + ' cancelled' + (alone ? '. Nothing else was on the job, so the job is closed' : '')); toast('Cancelled' + (alone ? '. Nothing else was on the job, so it is closed.' : '.')); return true; }
-  catch (e){ dbFail(e); return false; }
+/* ---------- why a booking is moving or being cancelled ----------
+   Two buttons and a box: the customer asked, or another reason, which has to be typed. Whoever is doing it puts
+   their name in. Nothing is moved or cancelled until this is filled in, and it stays in the job's history for good. */
+function moveReasonBox(job, word){
+  let asked = '';
+  const seg = h('div', {class:'seg', role:'radiogroup', 'aria-label':'Why it is ' + word}), why = h('textarea', {class:'in', id:'moveWhy', rows:2, maxlength:500}), by = h('input', {class:'in', id:'moveBy', type:'text', value:myName(), placeholder:'Your first name', autocomplete:'off'});
+  const whyLabel = h('span', {}), c = L.moveCounts(job), all = L.customerMoves(jobsArr(), job), before = [];
+  if (c.moves) before.push('This booking has already been moved ' + (c.moves === 1 ? 'once' : c.moves + ' times') + ': ' + [c.customer ? c.customer + ' by the customer' : '', c.shop ? c.shop + ' by the shop' : '', c.none ? c.none + ' with no reason' : ''].filter(Boolean).join(', ') + '.');
+  if (all.customer + all.cancels > c.customer + c.cancelsCustomer) before.push('Across all their jobs this customer has moved ' + (all.customer === 1 ? 'once' : all.customer + ' times') + (all.cancels ? ' and cancelled ' + (all.cancels === 1 ? 'once' : all.cancels + ' times') : '') + '.');
+  function draw(){
+    seg.replaceChildren(h('button', {type:'button', id:'moveAskCustomer', class:asked === 'customer' ? 'on' : '', 'aria-pressed':String(asked === 'customer'), onclick:() => { asked = 'customer'; draw(); }}, 'The customer asked'),
+      h('button', {type:'button', id:'moveAskShop', class:asked === 'shop' ? 'on' : '', 'aria-pressed':String(asked === 'shop'), onclick:() => { asked = 'shop'; draw(); why.focus(); }}, 'Another reason'));
+    whyLabel.textContent = asked === 'shop' ? 'What is the reason? It has to be typed' : 'What did the customer say? (if they gave a reason)';
+    why.placeholder = asked === 'shop' ? 'For example: estimator off sick, carpet not in, double booked' : 'For example: working that day';
+  }
+  draw();
+  const node = h('div', {class:'card movewhy', id:'moveReason'}, h('h3', {text:'Why is it ' + word + '?'}),
+    before.length ? h('div', {class:'banner ' + (c.customer >= 2 || all.customer >= 2 ? 'bad' : 'warn'), id:'movedBefore'}, h('p', {text:before.join(' ')})) : null,
+    seg, h('label', {class:'fld'}, whyLabel, why), field('Your name', by), h('p', {class:'small muted', text:'This goes on the job’s history with the time and your name, and it cannot be taken off.'}));
+  return {node, read(){ const m = {asked, reason:why.value.trim(), byName:by.value.trim()}, bad = L.moveProblem(m); if (!bad) myName(m.byName); return bad ? {ok:false, why:bad} : Object.assign({ok:true}, m); }};
 }
+/* the record of one move or cancellation, and its line in the history, as one patch */
+function movePatch(why, rec){
+  const at = nowISO(), m = Object.assign({at, by:S.me.id || '', byName:why.byName, asked:why.asked, reason:why.reason}, rec), id = uid(), p = {moves:{}, log:{}};
+  p.moves['m' + id] = m; p.log['g' + id] = {at, by:S.me.id || '', text:L.moveText(m), kind:'move', asked:m.kind === 'cancel' ? 'cancel-' + why.asked : why.asked};
+  return p;
+}
+function mergePatch(a, b){ const out = Object.assign({}, a, b); ['moves', 'log', 'pre'].forEach(k => { if (a[k] && b[k]) out[k] = Object.assign({}, a[k], b[k]); }); return out; }
+/* ---------- the job's history, readable at a glance ----------
+   Every line has a coloured label for what it was, the time and who did it. Moves and cancellations stand out, and
+   the top of the card adds them up: how often the booking has moved, and whether it was the customer or the shop. */
+const LOG_TONE = {'move-customer':'amber', 'move-shop':'red', 'move-none':'red', cancel:'red', booked:'blue', sold:'green', money:'green', quote:'teal', message:'grey', stock:'brown', measure:'purple', done:'green', back:'red', note:'plain'};
+function logLabel(x){ const k = L.logKind(x); return x && x.kind === 'move' && /^cancel-/.test(x.asked || '') ? (x.asked === 'cancel-customer' ? 'Customer cancelled' : x.asked === 'cancel-shop' ? 'Shop cancelled' : 'Cancelled, no reason') : L.LOG_KINDS[k]; }
+function logTone(x){ return x && x.kind === 'move' && /^cancel-/.test(x.asked || '') ? (x.asked === 'cancel-customer' ? 'amber' : 'red') : LOG_TONE[L.logKind(x)]; }
+const logIsMove = x => /^move|^cancel$/.test(L.logKind(x));
+function logRow(x, withDay){
+  const d = new Date(x.at), time = isNaN(d) ? '' : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  return h('div', {class:'hrow tone-' + logTone(x), 'data-kind':L.logKind(x)}, h('span', {class:'htime', text:(withDay ? whenText(x.at) : time)}), h('span', {class:'htag', text:logLabel(x)}),
+    h('span', {class:'htext'}, x.text, h('small', {text:' ' + nameOf(x.by)})));
+}
+function moveSummary(job){
+  const c = L.moveCounts(job), all = L.customerMoves(jobsArr(), job), chips = [];
+  if (c.moves) chips.push(chip('Moved ' + (c.moves === 1 ? 'once' : c.moves + ' times'), c.moves >= 2 ? 'bad' : 'warn'));
+  if (c.customer) chips.push(chip(c.customer + ' by the customer', c.customer >= 2 ? 'bad' : 'warn'));
+  if (c.shop) chips.push(chip(c.shop + ' by the shop', 'bad'));
+  if (c.none) chips.push(chip(c.none + ' with no reason', 'bad'));
+  if (c.cancels) chips.push(chip(c.cancels + (c.cancels === 1 ? ' cancellation' : ' cancellations'), 'bad'));
+  if (all.customer + all.cancels > c.customer + c.cancelsCustomer) chips.push(chip('This customer, all jobs: moved ' + all.customer + (all.cancels ? ', cancelled ' + all.cancels : ''), all.customer >= 2 ? 'bad' : 'warn'));
+  return chips;
+}
+function historyCard(job, logs){
+  S.ui.histOnly = S.ui.histOnly || {};
+  const only = !!S.ui.histOnly[job.id], shown = only ? logs.filter(logIsMove) : logs, chips = moveSummary(job), body = h('div', {class:'hist'});
+  let last = '';
+  shown.forEach(x => { const day = whenText(x.at).replace(/\s\d\d:\d\d$/, ''); if (day !== last){ last = day; body.append(h('div', {class:'hday', text:day})); } body.append(logRow(x, false)); });
+  if (!shown.length) body.append(h('p', {class:'muted small', text:only ? 'This job has never been moved or cancelled.' : 'Nothing logged yet.'}));
+  return h('div', {class:'card', id:'historyCard'}, h('h3', {}, 'History', h('span', {class:'small muted', style:'font-weight:400', text:logs.length + (logs.length === 1 ? ' entry' : ' entries') + ', newest first'})),
+    chips.length ? h('div', {class:'meta', id:'moveSummary'}, chips) : null,
+    h('div', {class:'seg sm', style:'max-width:360px;margin:8px 0'}, h('button', {type:'button', class:only ? '' : 'on', onclick:() => { S.ui.histOnly[job.id] = false; drawSheet(); }}, 'Everything'), h('button', {type:'button', id:'histMoves', class:only ? 'on' : '', onclick:() => { S.ui.histOnly[job.id] = true; drawSheet(); }}, 'Moves and cancellations')),
+    body);
+}
+/* ---------- cancelling a measure or visit: the same question, why ---------- */
+function cancelVisitDialog(job, v, after){
+  if (!needDb()) return;
+  const s = sayer(), box = moveReasonBox(job, 'being cancelled'), c = job.customer || {}, word = L.visitWord(v.kind);
+  const others = L.preOf(job).filter(x => x.k !== v.k && x.status === 'booked').length, alone = L.preSale(job) && !L.quotesOf(job).length && !Object.keys(job.pay || {}).length && !others;
+  const go = btn('Cancel the ' + word, async () => {
+    const why = box.read(); if (!why.ok){ s.say(why.why, true); return; }
+    const patch = visitPatch(v, {status:'cancelled', cancelledAt:nowISO()}); if (alone) Object.assign(patch, {status:'cancelled', diary:false, cancelledAt:nowISO()});
+    go.disabled = true;
+    const full = mergePatch(patch, movePatch(why, {kind:'cancel', what:L.visitName(v.kind), visitId:v.k, from:v.date, fromWho:v.who || ''})); if (alone) Object.assign(full.log, logEntry('Nothing else was on the job, so the job is closed.'));
+    try { await patchJob(job.id, full); closeModal(); toast('Cancelled' + (alone ? '. Nothing else was on the job, so it is closed.' : '.')); if (after) setTimeout(after, 400); }
+    catch (e){ go.disabled = false; dbFail(e); }
+  }, 'danger');
+  openModal(dlg('Cancel the ' + word, h('div', {class:'sec', id:'cancelVisit'},
+    h('p', {}, h('b', {text:(c.name || 'No name') + '  ' + (job.ref || '') + '. '}), L.PRE_KINDS[v.kind] + (L.validISO(v.date) ? ' on ' + L.fmtDay(v.date) : '') + (v.slot ? ' ' + v.slot : '') + ' with ' + (v.who || 'nobody yet') + '.' + (alone ? ' Nothing else is on this job, so the job is closed with it.' : '')),
+    box.node, s.box), [btn('Keep it', closeModal), go]));
+}
+/* ---------- a measure on its own: when, who, and the two things the shop does with it ---------- */
 function measureCard(job, v){
-  const t = L.todayISO(), arr = L.preArrivalState(v, t); let sure = false;
-  const cancel = btn('Cancel the ' + L.visitWord(v.kind), async () => { if (!sure){ sure = true; cancel.textContent = 'Yes, cancel it'; return; } cancel.disabled = true; await cancelMeasure(job, v); }, 'danger');
+  const t = L.todayISO(), arr = L.preArrivalState(v, t), mc = L.moveCounts(job), lastMove = L.movesOf(job).filter(m => m.kind !== 'cancel').pop();
+  const cancel = btn('Cancel the ' + L.visitWord(v.kind), () => cancelVisitDialog(job, v), 'danger');
   return h('div', {class:'card', id:'measureCard'}, h('h3', {}, L.PRE_KINDS[v.kind], chip('Booked', 'info'), L.measureTooFar(v.date, t) ? chip(L.daysAhead(v.date, t) + ' days away', 'bad') : null),
     h('p', {id:'measureWhen', style:'font-size:20px;font-weight:800;margin:0 0 2px', text:(L.validISO(v.date) ? L.fmtDay(v.date) : 'No day yet') + (v.slot ? ' · ' + v.slot : '')}),
     h('p', {class:'small', text:'With ' + (v.who || 'nobody yet') + (arr === 'ok' ? '. Customer told: arriving ' + v.arrival.slot : arr === 'na' ? '' : '. Arrival time not sent to the customer yet') + '.'}),
+    mc.moves ? h('div', {class:'banner ' + (mc.customer >= 2 || mc.moves >= 3 ? 'bad' : 'warn'), id:'measureMoved'}, h('p', {}, h('b', {text:'Moved ' + (mc.moves === 1 ? 'once' : mc.moves + ' times') + '. '}), lastMove ? 'Last time: ' + L.moveText(lastMove) : '')) : null,
     h('div', {class:'bar'}, btn('Move to another day or person', () => visitDialog(job, v), 'pri'), cancel),
     h('div', {class:'bar'}, arr !== 'na' && slotGiver() ? btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job, v), 'sm') : null, btn('Submit findings', () => findingsDialog(job, v), 'sm')));
 }
 /* ---------- a whole day in the diary ----------
    Everyone booked that day, in full: who the customer is, how to reach them, where, and what the visit is for. A measure
    can be moved or cancelled from here, and a fitting moved, without hunting through the job. */
+function movedChip(j){ const c = L.moveCounts(j); return c.moves ? chip('Moved ' + (c.moves === 1 ? 'once' : c.moves + ' times') + (c.customer ? ', ' + c.customer + ' by the customer' : ''), c.customer >= 2 || c.moves >= 3 ? 'bad' : 'warn') : null; }
 function diaryDayDialog(d, who){
   const body = h('div', {class:'sec', id:'dayView'});
   const tel = p => p ? h('a', {href:'tel:' + String(p).replace(/[^\d+]/g, ''), style:'font-weight:700', text:p}) : 'None given';
@@ -4098,13 +4255,13 @@ function diaryDayDialog(d, who){
     rows.forEach(x => { const j = x.j, c = j.customer || {};
       if (!who && x.who !== last){ last = x.who; add(body, h('p', {class:'subh', text:x.who})); }
       if (x.v){ const v = x.v, arr = L.preArrivalState(v, t); let sure = false;
-        const cancel = btn('Cancel the ' + L.visitWord(v.kind), async () => { if (!sure){ sure = true; cancel.textContent = 'Yes, cancel it'; return; } cancel.disabled = true; if (await cancelMeasure(j, v)) setTimeout(draw, 400); }, 'danger sm');
-        add(body, h('div', {class:'card dayentry', 'data-job':j.id}, h('h3', {}, (c.name || 'No name') + '  ' + (j.ref || ''), chip(L.PRE_KINDS[v.kind], 'info'), v.slot ? chip(v.slot) : null, v.status === 'done' ? chip('Findings in', 'ok') : arr === 'ok' ? chip('Arrive ' + v.arrival.slot, 'ok') : null),
+        const cancel = btn('Cancel the ' + L.visitWord(v.kind), () => cancelVisitDialog(j, v, () => diaryDayDialog(d, who)), 'danger sm');
+        add(body, h('div', {class:'card dayentry', 'data-job':j.id}, h('h3', {}, (c.name || 'No name') + '  ' + (j.ref || ''), chip(L.PRE_KINDS[v.kind], 'info'), v.slot ? chip(v.slot) : null, v.status === 'done' ? chip('Findings in', 'ok') : arr === 'ok' ? chip('Arrive ' + v.arrival.slot, 'ok') : null, movedChip(j)),
           details(j, [h('dt', {text:'Going for'}), h('dd', {text:L.briefLine(j) || 'Not said yet'}), who ? null : h('dt', {text:'With'}), who ? null : h('dd', {text:v.who || 'Nobody assigned'})]),
           h('div', {class:'bar'}, v.status === 'booked' && j.status === 'open' ? btn('Move to another day or person', () => visitDialog(j, v), 'pri sm') : null, v.status === 'booked' && j.status === 'open' ? cancel : null, btn('Open the job', () => { closeModal(); openSheet(j.id); }, 'sm'))));
       } else {
         const stage = L.stageOf(j), what = L.linesOf(j).slice(0, 4).map(l => l.title).join(', ');
-        add(body, h('div', {class:'card dayentry', 'data-job':j.id}, h('h3', {}, (c.name || 'No name') + '  ' + (j.ref || ''), chip(j.type || 'No type', 'info'), j.slot ? chip(j.slot) : null, chip(j.diary || j.status === 'done' ? L.STAGE_LABEL[stage] : 'Pencilled, not ready', j.diary || j.status === 'done' ? L.STAGE_TONE[stage] : 'warn')),
+        add(body, h('div', {class:'card dayentry', 'data-job':j.id}, h('h3', {}, (c.name || 'No name') + '  ' + (j.ref || ''), chip(j.type || 'No type', 'info'), j.slot ? chip(j.slot) : null, chip(j.diary || j.status === 'done' ? L.STAGE_LABEL[stage] : 'Pencilled, not ready', j.diary || j.status === 'done' ? L.STAGE_TONE[stage] : 'warn'), movedChip(j)),
           details(j, [what ? h('dt', {text:'The job'}) : null, what ? h('dd', {text:what + (L.linesOf(j).length > 4 ? ' and more' : '')}) : null, who ? null : h('dt', {text:'With'}), who ? null : h('dd', {text:j.fitter || 'Nobody assigned'})]),
           h('div', {class:'bar'}, j.status === 'open' ? btn('Move to another day', () => (j.type === 'Fitting' && j.diary ? rescheduleDialog(j) : dayDialog(j)), 'pri sm') : null, btn('Open the job', () => { closeModal(); openSheet(j.id); }, 'sm'))));
       }
@@ -4935,16 +5092,21 @@ function dayDialog(job){
   function showDiary(){location.hidden=fit&&!when.fitter();when.area.hidden=when.days.hidden=(fit&&!when.fitter())||!ready();when.refresh();}
   postcode.addEventListener('input',()=>{c.postcode=postcode.value.trim().toUpperCase();when.clear();showDiary();});
   when.onPerson(showDiary);showDiary();
+  /* a day that is already set is being moved: that needs a reason, like any other move */
+  const had = L.validISO(job.date), reason = had ? moveReasonBox(job, 'moving') : null;
   const save = btn('Save the day', async () => {
     const errs = when.problems(true); if(!ready())errs.push('Enter the customer’s full postcode.'); if (errs.length){ s.say(errs.join(' '), true); return; }
-    const p = {date:when.date(), fitter:when.fitter(),customer:c};
+    let p = {date:when.date(), fitter:when.fitter(),customer:c}, why = null;
+    const moved = had && (p.date !== job.date || (p.fitter || '') !== (job.fitter || ''));
+    if (moved){ why = reason.read(); if (!why.ok){ s.say(why.why, true); return; } p = mergePatch(p, movePatch(why, {kind:p.date !== job.date ? 'move' : 'reassign', what:job.type || (fit ? 'Fitting' : 'Delivery'), from:job.date, to:p.date, fromWho:job.fitter || '', toWho:p.fitter || ''})); }
     save.disabled = true;
-    try { await patchJob(job.id, p, (fit ? 'Fitting' : 'Delivery') + ' set for ' + L.fmtDay(p.date) + (p.fitter ? ' with ' + p.fitter : '')); closeModal(); toast('Day saved'); }
+    try { await patchJob(job.id, p, moved ? '' : (fit ? 'Fitting' : 'Delivery') + ' set for ' + L.fmtDay(p.date) + (p.fitter ? ' with ' + p.fitter : '')); closeModal(); toast(moved ? 'Moved to ' + L.fmtDay(p.date) : 'Day saved'); }
     catch (e){ save.disabled = false; dbFail(e); }
   }, 'pri');
   openModal(dlg(fit ? 'Pick the fitting day' : 'Pick the delivery day', h('div', {class:'sec', id:'dayForm'},
     h('p', {}, h('b', {text:(c.name || 'No name') + '  ' + (job.ref || '') + '. '}), eta ? 'The carpet is due in ' + L.fmtDay(eta) + ', so pick that day or a later one.' : ''),
-    when.who, location, when.area, when.days, s.box), [btn('Not yet', closeModal), save]));
+    had ? h('p', {class:'small', id:'dayNow', style:'font-weight:700', text:'Booked for ' + L.fmtDay(job.date) + (job.fitter ? ' with ' + job.fitter : '') + '. Pick the new day below.'}) : null,
+    when.who, location, when.area, when.days, reason ? reason.node : null, s.box), [btn('Not yet', closeModal), save]));
 }
 /* ---------- the customer said yes ----------
    The job becomes a fitting, a delivery or a collection, and the carpet is allocated there and then. From our own rolls
@@ -6014,10 +6176,10 @@ function visitDialog(job, v, preset){
   const area = areaBox(() => (job.customer || {}).postcode, d => { date.value = d; dayPick.refresh(); showClash(); }, {skipJob:job.id, skipVisit:editing ? v.k : '', needPerson:true, strip:true, soonestRows:true, person:() => who.value(), asap:() => true, asapWhat:() => kind === 'subfloor' ? 'Subfloor checks' : 'Measures', empty:'There is no postcode on this job, so the area cannot be checked.'});
   const dayPick = dayStrip(date, {needPerson:true, quiet:true, skipJob:job.id, skipVisit:editing ? v.k : '', person:() => who.value(), post:() => (job.customer || {}).postcode});
   draw(); showClash();
-  const moving = editing && v.status === 'booked' && L.validISO(v.date);
+  const moving = editing && v.status === 'booked' && L.validISO(v.date), reason = moving ? moveReasonBox(job, 'moving') : null;
   openModal(dlg(moving ? 'Move the ' + L.visitWord(kind) : editing ? 'Change the visit' : staged ? 'Book the ' + L.PRE_KINDS[kind].toLowerCase() : 'Book a measure or inspection', h('div', {class:'sec'},
     h('p', {class:'muted', id:'preIntro', text:moving ? 'Booked for ' + L.fmtDay(v.date) + (v.slot ? ', ' + v.slot : '') + ' with ' + (v.who || 'nobody yet') + '. Pick the new day, or another person, below.' + ((job.customer || {}).email && (kind === 'measure' || kind === 'both') ? ' The customer is emailed the new day.' : ' There is no email address for this customer, so ring or text them the new day.') : !staged ? 'This is a visit before the installation. It can be booked before the stock is in, and it has its own place in the diary.' : kind === 'template' ? 'Visit 1 of 2. The fitter templates the stairs, then the runner is stitched. The final fit is the fitting date on the job and has to be at least ' + L.STAGED.gapDays + ' days after this visit.' : 'The gripper is glued down on the concrete with Gripfill. It has to be at least a day before the fitting so it has set.'}),
-    travel?.node,kinds, h('p', {class:'subh', text:'Whose diary'}), who.node, area.node, dayPick.node, field('Time of day', slotSeg), clash, s.box),
+    travel?.node,kinds, h('p', {class:'subh', text:'Whose diary'}), who.node, area.node, dayPick.node, field('Time of day', slotSeg), clash, reason ? reason.node : null, s.box),
     [btn(moving ? 'Leave it as it is' : 'Cancel', closeModal), btn(moving ? 'Save the move' : editing ? 'Save the visit' : 'Book the visit', async () => {
       const p = who.value();
       if (!kind){ s.say('Choose the kind of visit.', true); return; }
@@ -6025,12 +6187,17 @@ function visitDialog(job, v, preset){
       if (!L.validISO(date.value) || (date.value < L.todayISO() && !(editing && date.value === v.date))){ s.say('Choose the date of the visit.', true); return; }
       if (offMsg(p, date.value)){ s.say(offMsg(p, date.value), true); return; }
       const rec = {kind:kind, who:p, date:date.value, slot:slot};
+      let why = null;
+      if (moving){
+        if (date.value === v.date && p === (v.who || '') && slot === (v.slot || '') && kind === v.kind){ s.say('Nothing has changed. Pick the new day or person, or press Leave it as it is.', true); return; }
+        if (date.value !== v.date || p !== (v.who || '') || slot !== (v.slot || '')){ why = reason.read(); if (!why.ok){ s.say(why.why, true); return; } }
+      }
       if (editing && v.status === 'booked' && L.validISO(v.date) && date.value !== v.date) Object.assign(rec, {movedAt:nowISO(), movedFrom:v.date});
       if (!editing) Object.assign(rec, {n:L.preOf(job).reduce((m, x) => Math.max(m, x.n || 0), 0) + 1, status:'booked', at:nowISO(), by:S.me.id || ''});
       if (staged){ const trial = Object.assign({}, job, {pre:Object.assign({}, job.pre || {})}); trial.pre[editing ? v.k : 'trial'] = Object.assign({}, editing ? (job.pre || {})[v.k] : {}, rec, {status:'booked'}); const bad = L.stagedDateProblems(trial); if (bad.length){ s.say(bad[0], true); return; } }
       const text = L.PRE_KINDS[kind] + (editing ? ' changed to ' : ' booked for ') + L.fmtDay(date.value) + (slot ? ' ' + slot : '') + ' with ' + p;
       await who.commit();
-      try {const patch=visitPatch(editing?v:{k:'v'+uid()},rec),c=travel?.read();if(c){patch.travelCheck=c;if(c.roadMiles>20){patch.travelReview={state:'pending',requestedVisits:patch.pre,requestedAt:nowISO(),requestedBy:S.me.id};delete patch.pre;}}await patchJob(job.id,patch,patch.travelReview?'Distant measure requested — awaiting owner approval':text);closeModal();toast(patch.travelReview?'Sent to David for approval':editing?(rec.movedAt?'Moved to '+L.fmtDay(date.value)+((job.customer||{}).email&&(kind==='measure'||kind==='both')?'. The customer is emailed the new day.':''):'Visit changed'):'Visit booked for '+L.fmtDay(date.value)); } catch (e){ dbFail(e); }
+      try {let patch=visitPatch(editing?v:{k:'v'+uid()},rec);if(why)patch=mergePatch(patch,movePatch(why,{kind:date.value!==v.date?'move':p!==(v.who||'')?'reassign':'move',what:L.visitName(kind),visitId:v.k,from:v.date,to:date.value,fromWho:v.who||'',toWho:p,fromSlot:v.slot||'',toSlot:slot}));const c=travel?.read();if(c){patch.travelCheck=c;if(c.roadMiles>20){patch.travelReview={state:'pending',requestedVisits:patch.pre,requestedAt:nowISO(),requestedBy:S.me.id};delete patch.pre;}}await patchJob(job.id,patch,why?'':patch.travelReview?'Distant measure requested — awaiting owner approval':text);closeModal();toast(patch.travelReview?'Sent to David for approval':editing?(rec.movedAt?'Moved to '+L.fmtDay(date.value)+((job.customer||{}).email&&(kind==='measure'||kind==='both')?'. The customer is emailed the new day.':''):'Visit changed'):'Visit booked for '+L.fmtDay(date.value)); } catch (e){ dbFail(e); }
     }, 'pri')], true));
 }
 /* the person who went submits what they found. Nothing is passed or verified unless they say so here. */
@@ -6330,10 +6497,7 @@ function visitBlock(job, v){
   if (v.status === 'booked'){
     if (arr !== 'na') add(el, h('div', {class:'meta'}, arr === 'ok' ? chip('Customer told: arriving ' + v.arrival.slot, 'ok') : chip(arr === 'overdue' ? 'Arrival time overdue' : 'Ring by ' + L.fmtDay(L.addDays(v.date, -1)), arr === 'overdue' ? 'bad' : 'warn'),
       tries.length ? chip(tries.length + (tries.length === 1 ? ' try logged' : ' tries logged')) : null));
-    const cancel = btn('Cancel visit', async () => {
-      if (!sure){ sure = true; cancel.textContent = 'Yes, cancel the visit'; return; }
-      try { await patchJob(job.id, visitPatch(v, {status:'cancelled', cancelledAt:nowISO()}), L.PRE_KINDS[v.kind] + ' on ' + L.fmtDay(v.date) + ' cancelled'); } catch (e){ dbFail(e); }
-    }, 'sm');
+    const cancel = btn('Cancel visit', () => cancelVisitDialog(job, v), 'sm');
     if (open) add(el, h('div', {class:'bar'}, L.isStaged(v) ? btn('Mark done', () => stagedDoneDialog(job, v), 'sm pri') : btn('Submit findings', () => findingsDialog(job, v), 'sm pri'),
       arr !== 'na' && slotGiver() ? btn(arr === 'ok' ? 'Send / change time slot' : 'Send time slot', () => arrivalDialog(job, v), 'sm') : null, arr !== 'na' && arr !== 'ok' && slotGiver() ? btn('Could not reach them', () => noReachDialog(job, v), 'sm') : null,
       btn('Move or change', () => visitDialog(job, v), 'sm'), cancel));
@@ -6785,7 +6949,9 @@ function backDoneDialog(job, b){
     const where = d ? L.fmtDay(d) + (slot ? ' ' + slot : '') + (f ? ' with ' + f : '') : '';
     go.disabled = true;
     try {
-      await patchJob(job.id, p, 'Sent-back job dealt with: ' + text + '. ' + (d ? (p.diary ? 'Rebooked for ' : 'Pencilled in for ') + where : 'No new date yet'));
+      const note = 'Sent-back job dealt with: ' + text + '. ' + (d ? (p.diary ? 'Rebooked for ' : 'Pencilled in for ') + where : 'No new date yet');
+      if (d && L.validISO(cur.date) && d !== cur.date){ const full = mergePatch(p, movePatch({asked:'shop', reason:'Sent back by the fitter. ' + text, byName:myName() || S.me.name || 'Shop'}, {kind:'move', what:cur.type || 'Fitting', from:cur.date, to:d, fromWho:cur.fitter || '', toWho:f || ''})); Object.assign(full.log, logEntry(note)); await patchJob(job.id, full); }
+      else await patchJob(job.id, p, note);
       closeModal();
       toast(p.diary ? 'Rebooked for ' + where + (slotGiver() ? '. Ring the customer with the arrival time.' : '. The fitter texts the customer their time slot.') : d ? 'Pencilled in for ' + where + '. Not confirmed yet: ' + can.why.join(' ') : 'Dealt with. No new date yet, so it is not in the diary.', !!d && !p.diary);
     } catch (e){ go.disabled = false; dbFail(e); }
@@ -6928,8 +7094,10 @@ function cancelDialog(job){
   else drafts.forEach(d => { const cb = h('input', {type:'checkbox', checked:true}); boxes.push({kind:'draft', d:d, cb:cb});
     body.append(h('label', {class:'tick'}, cb, 'Delete draft ' + d.name + ' in Shopify and release its reserved stock')); });
   if (job.orderId) body.append(h('p', {class:'small muted', text:'Any refund on order ' + job.orderName + ' is done in Shopify. This page does not move money.'}));
+  const reason = moveReasonBox(job, 'being cancelled'); body.append(reason.node);
   body.append(s.box);
   const go = btn('Cancel the job', async () => {
+    const why = reason.read(); if (!why.ok){ s.say(why.why, true); return; }
     go.disabled = true;
     try {
       for (const b of boxes){
@@ -6947,7 +7115,7 @@ function cancelDialog(job){
           const p = {drafts:{}}; p.drafts[b.d.k] = {deleted:true}; await patchJob(job.id, p, 'Deleted draft ' + b.d.name + ' and released its stock'); b.cb.checked = false; b.cb.disabled = true;
         }
       }
-      await patchJob(job.id, {status:'cancelled', diary:false, cancelledAt:nowISO()}, 'Job cancelled');
+      await patchJob(job.id, mergePatch({status:'cancelled', diary:false, cancelledAt:nowISO()}, movePatch(why, {kind:'cancel', what:'The whole job', from:L.validISO(job.date) ? job.date : '', fromWho:job.fitter || ''})));
       closeModal(); toast('Job cancelled');
     } catch (e){ go.disabled = false; s.say(isStale(e) ? 'The stock figure changed in Shopify at that moment. Press the button again.' : (e.code === 'x' ? e.message : explain(e, true)), true); }
   }, 'danger');

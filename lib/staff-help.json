@@ -56,12 +56,15 @@
   },
   {
     "title": "Move or cancel a booking when a customer rings",
-    "tags": "move reschedule rearrange change day cancel measure booking diary open day reassign estimator fitter customer rang phone",
+    "tags": "move reschedule rearrange change day cancel measure booking diary open day reassign estimator fitter customer rang phone reason why history record who asked customer asked another reason your name time waster moved before activity colour",
     "steps": [
       "Open the Diary and choose whose diary it is, or leave it on Everyone. Press Open day under the date to see that whole day in full: every customer, their phone number to tap and ring, the address, what the visit is for, the salesperson and the notes.",
-      "To move a measure press Move to another day or person. The screen shows the day it is booked for and the soonest days free. Pick the new day, or another estimator or fitter, and press Save the move. A customer with an email address is emailed the new day; if there is no email address the screen tells you to ring or text them.",
-      "To cancel a measure press Cancel the measure, then Yes, cancel it. If nothing else is on the job, the job is closed with it. A fitting is moved from here with Move to another day; a sold job is cancelled from the job itself, because its stock and money have to be dealt with.",
-      "A job that is only a measure so far shows the measure, the customer and what the measure is for, and nothing else. Fitting days, money and sign-off appear once the customer has accepted the quote. Press Show everything on this job if you need the rest sooner."
+      "To move a measure press Move to another day or person. The screen shows the day it is booked for and the soonest days free. Pick the new day, or another estimator or fitter. Then say why it is moving: press The customer asked, or Another reason and type the reason. Put your name in and press Save the move. A customer with an email address is emailed the new day; if there is no email address the screen tells you to ring or text them.",
+      "To cancel a measure press Cancel the measure, say why in the same way, and confirm. If nothing else is on the job, the job is closed with it. A fitting is moved from here with Move to another day, and that asks for the reason too. A sold job is cancelled from the job itself, because its stock and money have to be dealt with, and it asks why as well.",
+      "A job that is only a measure so far shows the measure, the customer and what the measure is for, and nothing else. Fitting days, money and sign-off appear once the customer has accepted the quote. Press Show everything on this job if you need the rest sooner.",
+      "Nothing is moved or cancelled without a reason. If the customer asked, press The customer asked; what they said can be added but does not have to be. For anything else the reason has to be typed: a few words is enough, for example estimator off sick or carpet not in. Fitters and estimators moving a booking from their own page have to type what happened too, unless the customer asked.",
+      "Every move goes on the job’s History with the time, the reason and who did it, and it cannot be changed or taken off. History is in colour: amber where the customer moved or cancelled, red where the shop did or no reason was recorded, blue for bookings, green for money and sales. Press Moves and cancellations to see only those.",
+      "A booking that has been moved before says so wherever you see it: on the job, in the diary’s day view and in the box where you say why. It counts how many times the customer moved it and how many times the shop did, and it adds up the same customer’s moves across all their jobs. More, then Activity, shows every move in the last 30 days and who made the shop’s own."
     ]
   },
   {

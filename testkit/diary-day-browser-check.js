@@ -53,17 +53,29 @@ const OUT = process.argv[2] || process.env.SHOTS || '';
   await page.waitForSelector('#preDate', {state:'attached'}); t = await modal.innerText();
   assert.match(t, /Move the measure/); assert.match(t, /Booked for .* AM with Davy Snr\. Pick the new day/); assert.match(t, /no email address for this customer, so ring or text them/); await shot('2b-move', '#modal .dialog, #modal > *');
   await page.evaluate(v => { const el = document.querySelector('#preDate'); el.value = v; el.dispatchEvent(new Event('change', {bubbles:true})); }, D2);
-  await modal.getByRole('button', {name:'Save the move', exact:true}).click(); await closed();
+  /* nothing moves without a reason: who asked, a typed reason when it was not the customer, and a name */
+  const said = re => page.waitForFunction(r => new RegExp(r).test(document.querySelector('#modal').innerText), re.source, {timeout:10000});
+  await modal.getByRole('button', {name:'Save the move', exact:true}).click(); await said(/Say why: the customer asked, or another reason/); assert.equal(get('one').pre.v1.date, D);
+  await modal.locator('#moveAskShop').click(); await modal.getByRole('button', {name:'Save the move', exact:true}).click(); await said(/Type the reason\. A few words is enough, but it has to be written down/); assert.equal(get('one').pre.v1.date, D);
+  await modal.locator('#moveWhy').fill('Davy double booked that morning'); await modal.locator('#moveBy').fill(''); await modal.getByRole('button', {name:'Save the move', exact:true}).click(); await said(/Put your name in/);
+  await modal.locator('#moveBy').fill('Libby'); await shot('2c-move-reason', '#moveReason'); await modal.getByRole('button', {name:'Save the move', exact:true}).click(); await closed();
   let v = get('one').pre.v1; assert.equal(v.date, D2); assert.equal(v.movedFrom, D); assert.ok(v.movedAt); assert.equal(v.status, 'booked'); assert.equal(v.who, 'Davy Snr');
   assert.equal(get('two').pre.v1.movedAt, undefined);
+  let moves = Object.values(get('one').moves || {}); assert.equal(moves.length, 1);
+  assert.deepEqual({kind:moves[0].kind, asked:moves[0].asked, reason:moves[0].reason, byName:moves[0].byName, from:moves[0].from, to:moves[0].to, visitId:moves[0].visitId, auto:moves[0].auto}, {kind:'move', asked:'shop', reason:'Davy double booked that morning', byName:'Libby', from:D, to:D2, visitId:'v1', auto:undefined});
+  const line = Object.values(get('one').log).find(x => x.kind === 'move'); assert.equal(line.asked, 'shop'); assert.match(line.text, /^Measure moved from .* to .*\. Not the customer\. Reason: Davy double booked that morning\. Done by Libby\./);
 
   /* 3. cancel the afternoon measure from the day: two presses, and with nothing else on it the job closes */
   await diary('Davy Snr'); await page.locator('.dayopen[data-day="' + D + '"]').click();
-  const cancel = modal.locator('.dayentry[data-job=two]').getByRole('button', {name:'Cancel the measure', exact:true}); await cancel.click();
-  assert.equal(get('two').pre.v1.status, 'booked');                                                 // one press does nothing yet
-  await modal.locator('.dayentry[data-job=two]').getByRole('button', {name:'Yes, cancel it', exact:true}).click();
+  await modal.locator('.dayentry[data-job=two]').getByRole('button', {name:'Cancel the measure', exact:true}).click();
+  await page.waitForSelector('#cancelVisit'); assert.match(await modal.innerText(), /Nothing else is on this job, so the job is closed with it/);
+  await modal.getByRole('button', {name:'Cancel the measure', exact:true}).click(); await said(/Say why: the customer asked, or another reason/);
+  assert.equal(get('two').pre.v1.status, 'booked');                                                 // nothing is cancelled without a reason
+  await modal.locator('#moveAskCustomer').click(); await modal.locator('#moveWhy').fill('Going with someone else'); assert.equal(await modal.locator('#moveBy').inputValue(), 'Libby', 'the name is remembered');
+  await modal.getByRole('button', {name:'Cancel the measure', exact:true}).click();
   await page.waitForFunction(() => /has nothing booked/.test(document.querySelector('#modal').innerText), null, {timeout:15000});
   assert.equal(get('two').pre.v1.status, 'cancelled'); assert.equal(get('two').status, 'cancelled');
+  moves = Object.values(get('two').moves || {}); assert.equal(moves.length, 1); assert.equal(moves[0].kind, 'cancel'); assert.equal(moves[0].asked, 'customer'); assert.equal(moves[0].reason, 'Going with someone else');
   await modal.getByRole('button', {name:'Close', exact:true}).last().click();
 
   /* 4. everyone's day: grouped by person, the fitting can be moved too */
@@ -86,6 +98,31 @@ const OUT = process.argv[2] || process.env.SHOTS || '';
   assert.equal(await sheetEl.getByRole('button', {name:'Move to another day or person', exact:true}).count(), 1);
   assert.equal(await sheetEl.getByRole('button', {name:'Cancel the measure', exact:true}).count(), 1);
   await shot('4-measure-job', '#sheet');
+  /* the job says it has moved, and the history shows it in colour with the reason */
+  assert.match(await page.locator('#measureMoved').innerText(), /Moved once\. Last time: Measure moved from .* Not the customer\. Reason: Davy double booked that morning\. Done by Libby\./);
+  assert.match(await page.locator('#custMoves').innerText(), /Moved once/); assert.match(await page.locator('#custMoves').innerText(), /1 by the shop/);
+  const row = page.locator('#historyCard .hrow[data-kind="move-shop"]'); assert.equal(await row.count(), 1); assert.match(await row.innerText(), /SHOP MOVED/i); assert.match(await row.getAttribute('class'), /tone-red/);
+  /* the customer then moves it twice: it adds up, and the next person to move it is told */
+  for (const [n, to, why] of [[1, day(4), 'Working that day'], [2, day(5), '']]){
+    await sheetEl.getByRole('button', {name:'Move to another day or person', exact:true}).click(); await page.waitForSelector('#preDate', {state:'attached'});
+    assert.match(await modal.locator('#movedBefore').innerText(), n === 1 ? /already been moved once: 1 by the shop/ : /already been moved 2 times: 1 by the customer, 1 by the shop/);
+    await page.evaluate(v => { const el = document.querySelector('#preDate'); el.value = v; el.dispatchEvent(new Event('change', {bubbles:true})); }, to);
+    await modal.locator('#moveAskCustomer').click(); if (why) await modal.locator('#moveWhy').fill(why);
+    if (n === 2) await shot('2d-moved-before', '#moveReason');
+    await modal.getByRole('button', {name:'Save the move', exact:true}).click(); await closed();
+  }
+  await page.waitForFunction(() => /Moved 3 times/.test(document.querySelector('#custMoves')?.innerText || ''));
+  t = await page.locator('#custMoves').innerText(); assert.match(t, /Moved 3 times/); assert.match(t, /2 by the customer/); assert.match(t, /1 by the shop/);
+  assert.equal(await page.locator('#historyCard .hrow[data-kind="move-customer"]').count(), 2); assert.match(await page.locator('#historyCard').innerText(), /The customer asked: Working that day\. Done by Libby\./);
+  assert.deepEqual(JSON.parse(JSON.stringify(L.moveCounts(get('one')))), {moves:3, customer:2, shop:1, none:0, cancels:0, cancelsCustomer:0});
+  await shot('5-history', '#historyCard');
+  await page.locator('#histMoves').click(); await page.waitForFunction(() => document.querySelectorAll('#historyCard .hrow').length === 3);
+  await shot('6-history-moves-only', '#historyCard');
+  /* the Activity screen adds the moves up and can show only them */
+  await sheetEl.getByRole('button', {name:'Close', exact:true}).first().click(); await page.evaluate(() => { location.hash = '#activity'; }); await page.waitForSelector('#moveTotals');
+  t = await page.locator('#moveTotals').innerText(); assert.match(t, /4 in all/); assert.match(t, /3 because the customer asked/); assert.match(t, /1 for the shop’s own reasons/); assert.match(t, /by who did the move: Libby 1\./);
+  await page.locator('#actMoves').click(); await page.waitForFunction(() => document.querySelectorAll('.arow').length === 4); await shot('7-activity-moves');
+  await diary('Davy Snr'); await page.locator('.dj.pre', {hasText:'ZZ Mrs Anderson'}).click(); await page.waitForSelector('#measureCard');
   await sheetEl.getByRole('button', {name:'Show everything on this job', exact:true}).click();
   await page.waitForFunction(() => /Installation: when and who/.test(document.querySelector('#sheet').innerText));
   await sheetEl.getByRole('button', {name:'Show only what this job needs now', exact:true}).click();

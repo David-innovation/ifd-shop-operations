@@ -81,6 +81,21 @@
  .ft-board .btn.ft-line{background:transparent;border:2px solid #1e212a;color:#111;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
  .ft-board .ft-hero .banner{flex-wrap:wrap;border-radius:0;border:0;margin:0 0 8px;background:#fff4d6;color:#111;border-left:5px solid #e0a800}
  .ft-board .ft-hero .banner.bad{background:#ffe3e3;color:#5c0a0c;border-left-color:var(--t-red)}
+ /* the job's history: a coloured label on every line, moves and cancellations loudest */
+ .hist{display:flex;flex-direction:column;gap:2px}
+ .hist .hday{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#aab0c0;margin:12px 0 4px;padding-bottom:3px;border-bottom:1px solid rgba(255,255,255,.08)}
+ .hrow{display:grid;grid-template-columns:44px 156px minmax(0,1fr);gap:8px;align-items:start;padding:6px 8px;border-radius:8px;border-left:4px solid transparent;font-size:14px;line-height:1.35}
+ .hrow .htime{color:#aab0c0;font-variant-numeric:tabular-nums;font-size:13px;padding-top:2px}
+ .htag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:3px 7px;border-radius:999px;text-align:center;background:#3a3f4d;color:#e6e8ee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .hrow .htext small{color:#9aa1b2}
+ .hrow.tone-amber{background:rgba(245,158,11,.14);border-left-color:#f59e0b}.tone-amber .htag{background:#f59e0b;color:#1a1200}
+ .hrow.tone-red{background:rgba(237,36,63,.16);border-left-color:#ed243f}.tone-red .htag{background:#ed243f;color:#fff}
+ .tone-blue .htag{background:#2563eb;color:#fff}.tone-green .htag{background:#16a34a;color:#fff}.tone-teal .htag{background:#0d9488;color:#fff}
+ .tone-grey .htag{background:#64748b;color:#fff}.tone-brown .htag{background:#92400e;color:#fff}.tone-purple .htag{background:#7c3aed;color:#fff}
+ .row.arow.tone-amber{box-shadow:inset 4px 0 0 #f59e0b}.row.arow.tone-red{box-shadow:inset 4px 0 0 #ed243f}
+ .hrow.tone-amber .htext,.hrow.tone-red .htext{font-weight:600}
+ @media (max-width:560px){.hrow{grid-template-columns:40px minmax(0,1fr)}.hrow .htag{grid-column:2;justify-self:start}.hrow .htext{grid-column:1 / -1}}
+ .movewhy .seg{margin:6px 0 10px}.movewhy textarea{width:100%}
  /* the diary: each day's heading opens that day in full */
  .day header .dayopen{all:unset;display:block;width:100%;box-sizing:border-box;cursor:pointer}
  .day header .dayopen small{display:block}
