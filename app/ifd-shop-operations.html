@@ -1739,6 +1739,47 @@ window.IFDLogic = (function(){
   function measureVisit(job){ return preOf(job).filter(function(v){ return v.status === 'booked' && (v.kind === 'measure' || v.kind === 'both'); })[0] || null; }
   function visitWord(kind){ return kind === 'subfloor' ? 'subfloor inspection' : kind === 'template' ? 'template visit' : kind === 'gripfill' ? 'Gripfill visit' : 'measure'; }
   function measurePending(job){ return preSale(job) && !quotesOf(job).length && !!measureVisit(job) && !preOf(job).some(function(v){ return v.status === 'done'; }); }
+  /* ---------- sales labels: what a label says about a product, from what the shop already holds ----------
+     The label's name, its one selling line and its details are filled in from the product's own listing, and the
+     shop can reword them before printing. The price is never typed for a product: it is the product's own price,
+     or the owner's price list where the listing has none. With no RRP on file the label shows the price alone. */
+  var LABEL_TYPE_WORD = /^(\d.*|carpets?|laminate|vinyl|lvt|spc|engineered|herringbone|chevron|flooring|floor|saxony|twist|frise|deep|berber|loop|wool|wood|plank|planks|tiles?|click|glue|luxury|rigid|stair|runner)$/i;
+  function labelPlain(s){ return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  /* "Sirius Deep Frisé Carpet — Invictus" is "Sirius", described as "Deep frisé carpet" */
+  function labelName(title){
+    var words = String(title || '').split(/\s+[\u2014\u2013-]\s+|\s+·\s+/)[0].trim().split(/\s+/).filter(Boolean), cut = words.length;
+    for (var i = 1; i < words.length; i++) if (LABEL_TYPE_WORD.test(labelPlain(words[i]))){ cut = i; break; }
+    var rest = words.slice(cut).join(' ');
+    rest = rest ? (rest.charAt(0).toUpperCase() + rest.slice(1).toLowerCase()).replace(/\b(lvt|spc)\b/g, function(m){ return m.toUpperCase(); }).replace(/(\d)mm\b/g, '$1 mm') : '';
+    return {name:words.slice(0, cut).join(' '), what:rest};
+  }
+  function labelWidths(ws){ var w = (ws || []).map(Number).filter(function(x){ return x > 0; }).sort(function(a, b){ return a - b; }).filter(function(x, i, a){ return a.indexOf(x) === i; });
+    return !w.length ? '' : w.length === 1 ? w[0] + ' m wide' : w.slice(0, -1).join(', ') + ' and ' + w[w.length - 1] + ' m wide'; }
+  /* the selling line: bleach cleanable leads on a carpet, water protection leads on a floor */
+  function labelPoints(p, colours, widths){
+    var tags = ((p && p.tags) || []).map(function(t){ return String(t).toLowerCase(); }), has = function(t){ return tags.indexOf(t) !== -1; }, type = String((p && p.productType) || '').toLowerCase();
+    var carpet = /carpet/.test(type) || has('carpet') || has('flooring_type_carpet'), nm = labelName(p && p.title), line = '';
+    if (carpet) line = has('bleach_cleanable') ? 'You can clean it with bleach' : has('stain-free') ? 'Stain free' : has('easy_clean') ? 'Easy to clean' : has('super_soft') ? 'Super soft underfoot' : '';
+    else line = has('flooring_type_spc') || tags.some(function(t){ return /\bwaterproof\b/.test(t) && !/accessory/.test(t); }) ? 'Waterproof floor' : has('water resistant') ? 'Water resistant floor' : '';
+    var bits = [nm.what || (carpet ? 'Carpet' : 'Flooring')]; if (colours > 1) bits.push(colours + ' colours'); var w = carpet ? labelWidths(widths) : ''; if (w) bits.push(w.charAt(0).toUpperCase() + w.slice(1));
+    if (!carpet && has('attached_underlay')) bits.push('Underlay already attached');
+    return {name:nm.name, line:line, details:bits.join('. ') + '.', carpet:carpet};
+  }
+  /* the owner's price list entry for a product, matched on its name within the product's title and on carpet or not */
+  function priceListMatch(rows, title, type){
+    var norm = function(s){ return ' ' + labelPlain(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' '; }, t = norm(title), carpet = /carpet/i.test(String(type || '') + ' ' + String(title || ''));
+    var hits = (rows || []).filter(function(r){ var n = norm(r.displayName || r.name); return n.trim().length >= 3 && num(r.sellingPrice) > 0 && r.unit === 'm²' && t.indexOf(n) !== -1 && (carpet ? r.category === 'carpet' : ['carpet', 'accessory', 'feature-strip'].indexOf(r.category) === -1); });
+    hits.sort(function(a, b){ return String(b.displayName || b.name).length - String(a.displayName || a.name).length || (num(b.stockPrice) ? 1 : 0) - (num(a.stockPrice) ? 1 : 0); });
+    return hits[0] || null;
+  }
+  /* the price per square metre and the RRP for a label, and where they came from */
+  function labelPrice(goods, rows, title, type){
+    var g = goods || {}, m2 = num(g.ppm) || (num(g.pack) && num(g.cov) ? round2(num(g.pack) / num(g.cov)) : 0), rrp = num(g.rrpPpm) || (num(g.rrpPack) && num(g.cov) ? round2(num(g.rrpPack) / num(g.cov)) : 0);
+    if (m2 > 0) return {price:m2, rrp:rrp > m2 ? rrp : 0, from:'The product’s own price'};
+    var hit = priceListMatch(rows, title, type); if (!hit) return {price:0, rrp:0, from:''};
+    var price = num(hit.stockPrice) || num(hit.sellingPrice), cmp = num(hit.comparisonPrice);
+    return {price:price, rrp:cmp > price ? cmp : 0, from:'David’s price list: ' + (hit.displayName || hit.name) + (num(hit.stockPrice) ? ', price from stock' : '')};
+  }
   /* ---------- moves: who moved what, when and why ----------
      Nothing is moved or cancelled without a record. A move says what moved, from when to when, whether the customer
      asked or it was the shop's own reason (which has to be typed), and who did it. The record is kept on the job for
@@ -2375,7 +2416,7 @@ window.IFDLogic = (function(){
     levelFigures:levelFigures, isRoll:isRoll, unitFor:unitFor, fmtQty:fmtQty, ppmOf:ppmOf, rrpOf:rrpOf, rollPrice:rollPrice,
     linesOf:linesOf, stockLines:stockLines, payList:payList, paidOf:paidOf, balanceOf:balanceOf, shopTotal:shopTotal, creditOf:creditOf, fitterPaid:fitterPaid, fitterOwed:fitterOwed, owedText:owedText, receiptMessage:receiptMessage, fitterDue:fitterDue, quoteFitting:quoteFitting, longDay:longDay,
     MSG_STATE:MSG_STATE, MSG_TONE:MSG_TONE, MSG_KIND:MSG_KIND, msgsOf:msgsOf, msgWent:msgWent, msgWhen:msgWhen, msgsFor:msgsFor, msgFailed:msgFailed, msgText:msgText, bookingSnap:bookingSnap, confirmLast:confirmLast, confirmChanges:confirmChanges, confirmState:confirmState, confirmMessage:confirmMessage, confirmText:confirmText, confirmSubject:confirmSubject, confirmRevNo:confirmRevNo, bookingRev:bookingRev, snapChanges:snapChanges, cuttingInputKey:cuttingInputKey, cuttingApproved:cuttingApproved, underlayArea:underlayArea, cutSize:cutSize, prepNotes:prepNotes, preparationEstimate:preparationEstimate,preparationNotice:preparationNotice,subfloorNotice:subfloorNotice, arrivalLine:arrivalLine, receiptSubject:receiptSubject, receiptText:receiptText, accUnits:accUnits, accUnit:accUnit,
-    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, saleAsked:saleAsked, saleAnswers:saleAnswers, isPrepLabour:isPrepLabour, prepStock:prepStock, PREP_STOCK:PREP_STOCK, salesperson:salesperson, visitName:visitName, movesOf:movesOf, moveCounts:moveCounts, customerKey:customerKey, customerMoves:customerMoves, moveText:moveText, moveTells:moveTells, moveProblem:moveProblem, logKind:logKind, LOG_KINDS:LOG_KINDS, MOVE_CUSTOMER:MOVE_CUSTOMER, preSale:preSale, visitWord:visitWord, measureVisit:measureVisit, measurePending:measurePending, MEASURE_WITHIN_DAYS:MEASURE_WITHIN_DAYS, daysAhead:daysAhead, measureTooFar:measureTooFar, measureWaitNote:measureWaitNote, giveOut:giveOut, gripperPieces:gripperPieces, packStrips:packStrips, gripperNeed:gripperNeed, doorways:doorways, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
+    shortages:shortages, goodsMissing:goodsMissing, cutBlocks:cutBlocks, isService:isService, quoteNeeds:quoteNeeds, saleAsked:saleAsked, saleAnswers:saleAnswers, isPrepLabour:isPrepLabour, prepStock:prepStock, PREP_STOCK:PREP_STOCK, salesperson:salesperson, labelName:labelName, labelWidths:labelWidths, labelPoints:labelPoints, priceListMatch:priceListMatch, labelPrice:labelPrice, visitName:visitName, movesOf:movesOf, moveCounts:moveCounts, customerKey:customerKey, customerMoves:customerMoves, moveText:moveText, moveTells:moveTells, moveProblem:moveProblem, logKind:logKind, LOG_KINDS:LOG_KINDS, MOVE_CUSTOMER:MOVE_CUSTOMER, preSale:preSale, visitWord:visitWord, measureVisit:measureVisit, measurePending:measurePending, MEASURE_WITHIN_DAYS:MEASURE_WITHIN_DAYS, daysAhead:daysAhead, measureTooFar:measureTooFar, measureWaitNote:measureWaitNote, giveOut:giveOut, gripperPieces:gripperPieces, packStrips:packStrips, gripperNeed:gripperNeed, doorways:doorways, closeOff:closeOff, allAllocated:allAllocated, stageOf:stageOf,
     canConfirmDiary:canConfirmDiary, canComplete:canComplete, hasShopifyDocs:hasShopifyDocs, warningsOf:warningsOf, searchJobs:searchJobs,
     needsArrival:needsArrival, arrivalConfirmed:arrivalConfirmed, arrivalState:arrivalState, triesOf:triesOf, visitsOf:visitsOf, BACK_REASONS:BACK_REASONS, backsOf:backsOf, backOpen:backOpen, backReason:backReason,
     FEATURE_STRIPS:FEATURE_STRIPS, featureStripItems:featureStripItems, PREMIUM_BAR_TYPES:PREMIUM_BAR_TYPES, PREMIUM_BAR_COLOURS:PREMIUM_BAR_COLOURS, PREMIUM_BARS:PREMIUM_BARS, barItems:barItems, supplierMissing:supplierMissing, supplierRisk:supplierRisk, stockAlarm:stockAlarm, STOCK_ALARM_DAYS:STOCK_ALARM_DAYS, supplierLead:supplierLead, BAR_KINDS:BAR_KINDS, specOf:specOf, specBars:specBars, toPrice:toPrice, quoted:quoted, CHASE_DAYS:CHASE_DAYS, CHASE_OUT:CHASE_OUT, quoteSent:quoteSent, chasesOf:chasesOf, quoteWait:quoteWait, quoteStage:quoteStage, orderNeeded:orderNeeded, onOrder:onOrder, cutsOf:cutsOf, toCut:toCut, quotesOf:quotesOf, quoteOf:quoteOf, quoteLines:quoteLines, quoteTotal:quoteTotal, quoteMessage:quoteMessage, quoteText:quoteText, quoteSubject:quoteSubject, quoteRef:quoteRef, quoteParts:quoteParts, quoteFeeNotice:quoteFeeNotice, fittingPackage:fittingPackage, jobFees:jobFees, wordsOf:wordsOf, DEFAULT_TERMS:DEFAULT_TERMS, DEFAULT_PREP:DEFAULT_PREP, quoteRows:quoteRows, PRICE_DEFAULTS:PRICE_DEFAULTS, PRICE_FIELDS:PRICE_FIELDS, PRICE_PLAIN:PRICE_PLAIN, priceList:priceList, discountsOf:discountsOf, floorKind:floorKind, choiceOf:choiceOf, woodRooms:woodRooms, catalogue:catalogue, roomUnderlays:roomUnderlays, packPlan:packPlan, packSignature:packSignature, covClash:covClash, discounted:discounted, isFitting:isFitting, hasSize:hasSize, firstName:firstName, lastFindings:lastFindings, HSL_RE:HSL_RE, hslOf:hslOf, hslArea:hslArea, hslText:hslText, stairRun:stairRun, carpetPlan:carpetPlan, walkinRoll:walkinRoll, joinText:joinText, planJoinText:planJoinText, joinCuts:joinCuts, JOIN_EXTRA:JOIN_EXTRA, roomWidths:roomWidths, planFor:planFor, carpetGroups:carpetGroups, supplyPlan:supplyPlan, cutPlanSignature:cutPlanSignature, CUT_EXTRA:CUT_EXTRA, pricingOf:pricingOf, saleMissing:saleMissing,
@@ -3632,6 +3673,64 @@ function stockColourGroups(products){
   }
   return [...groups.values()];
 }
+/* ---------- sales labels from stock search ----------
+   A product's own label is filled in from its listing and David's prices; the shop can reword it, never reprice it.
+   A roll end label is typed in: what it is, its colour, its size, its RRP and its price now. Both open as an A5 page
+   to print. */
+function labelUrl(q){ return '/sales-label?' + Object.keys(q).filter(k => q[k] !== '' && q[k] != null).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(q[k])).join('&'); }
+function openLabel(q){ const a = h('a', {href:labelUrl(q), target:'_blank', rel:'noopener'}); document.body.append(a); a.click(); a.remove(); }
+function salesLabelDialog(d){
+  const s = sayer(), inp = (id, value, max) => h('input', {class:'in', id:id, type:'text', value:value || '', maxlength:max, autocomplete:'off'});
+  const name = inp('labelName', d.name, 40), line = inp('labelLine', d.line, 70), details = h('textarea', {class:'in', id:'labelDetails', rows:3, maxlength:150}); details.value = d.details || '';
+  const save = d.rrp > d.price ? L.round2(d.rrp - d.price) : 0;
+  openModal(dlg('Sales label', h('div', {class:'sec', id:'salesLabelForm'},
+    h('div', {class:'figs'}, h('div', {class:'fig'}, h('b', {class:'num', text:L.money(d.price)}), h('small', {text:'our price per m²'})), d.rrp ? h('div', {class:'fig'}, h('b', {class:'num', text:L.money(d.rrp)}), h('small', {text:'RRP per m²'})) : null, save ? h('div', {class:'fig'}, h('b', {class:'num', text:L.money(save)}), h('small', {text:'saving per m²'})) : null),
+    h('p', {class:'small muted', text:(d.from ? d.from + '. ' : '') + 'The price and RRP come from what David has uploaded and cannot be changed here.' + (d.rrp ? '' : ' There is no RRP on file for this one, so the label shows the price without a saving.')}),
+    field('Name on the label', name), field('Selling line, in yellow under the name', line), field('Details under it', details), s.box),
+    [btn('Not now', closeModal), btn('Make the label', () => { if (!name.value.trim()){ s.say('Put the name on the label.', true); return; }
+      openLabel({kind:'product', name:name.value.trim(), line:line.value.trim(), details:details.value.trim(), price:d.price, rrp:d.rrp || ''}); }, 'pri')]));
+}
+function rollEndLabelDialog(d){
+  d = d || {};
+  const s = sayer(), inp = (id, value, type, ph) => h('input', {class:'in', id:id, type:type || 'text', value:value || '', placeholder:ph || '', autocomplete:'off', inputmode:type === 'number' ? 'decimal' : null, step:type === 'number' ? '0.01' : null, min:type === 'number' ? '0' : null});
+  const name = inp('reName', d.name, 'text', 'For example Sirius'), colour = inp('reColour', d.colour, 'text', 'For example Linen'), len = inp('reLen', '', 'number', 'Metres'), wid = inp('reWid', d.wid || '', 'number', 'Metres'), rrp = inp('reRrp', '', 'number', '£'), price = inp('rePrice', '', 'number', '£');
+  const sum = h('p', {class:'small', id:'reSum', style:'font-weight:700'});
+  const draw = () => { const l = Number(len.value), w = Number(wid.value), r = Number(rrp.value), p = Number(price.value);
+    sum.textContent = [l > 0 && w > 0 ? L.fmtM(l) + ' × ' + L.fmtM(w) + ' m is ' + L.fmtM(l * w) + ' m²' : '', r > p && p > 0 ? 'The customer saves ' + L.money(L.round2(r - p)) + ', ' + Math.floor((r - p) / r * 100) + '% off' : ''].filter(Boolean).join('. ') + (l > 0 || r > 0 ? '.' : ''); };
+  [len, wid, rrp, price].forEach(x => x.addEventListener('input', draw));
+  openModal(dlg('Roll end label', h('div', {class:'sec', id:'rollEndForm'},
+    h('p', {class:'muted', text:'Type in the piece as it is in front of you. The label is A5 and prints straight away.'}),
+    field('What it is', name), field('Colour', colour),
+    h('div', {class:'grid2'}, field('Length of the piece (m)', len), field('Width of the piece (m)', wid)),
+    h('div', {class:'grid2'}, field('RRP for the whole piece (£)', rrp), field('Price now for the whole piece (£)', price)), sum, s.box),
+    [btn('Not now', closeModal), btn('Make the label', () => {
+      const l = Number(len.value), w = Number(wid.value), r = Number(rrp.value), p = Number(price.value);
+      if (!name.value.trim()){ s.say('Say what the piece is: the carpet or vinyl’s name.', true); return; }
+      if (!(l >= 0.3 && l <= 40) || !(w >= 0.3 && w <= 6)){ s.say('Put in the size of the piece in metres: its length and its width.', true); return; }
+      if (!(p > 0)){ s.say('Put in the price now for this piece.', true); return; }
+      if (!(r > p)){ s.say('The RRP has to be more than the price now.', true); return; }
+      openLabel({kind:'rollend', name:name.value.trim(), colour:colour.value.trim(), len:l, wid:w, rrp:r, price:p}); }, 'pri')]));
+}
+/* what the shop is told about a product in stock search: its price, its RRP, the saving, and the labels */
+function stockLabelPanel(group, rows){
+  const p = rows[0].p, v = rows[0].v, box = h('div', {class:'card', id:'labelPanel'}, h('h3', {text:'Price and sales label'}), h('p', {class:'muted', text:'Looking up the price…'}));
+  (async () => {
+    let ranges = []; try { ranges = await supplierRangeRows(); } catch (e) {}
+    const whole = (S.ui.stock || []).find(x => x.id === p.id) || p, all = (whole.variants && whole.variants.nodes) || rows.map(x => x.v);
+    const strip = t => String(t || '').replace(/(?:^|[\s/|])\d+(?:\.\d+)?\s*m(?:etres?|eters?)?\b/ig, ' ').replace(/[\s/|]+$/, '').trim().toLowerCase();
+    const colours = new Set(all.filter(x => x.title && x.title !== 'Default Title' && !/sample/i.test(x.title)).map(x => strip(x.title)).filter(Boolean)).size, widths = all.map(x => catalogueRollWidth(whole, x)).filter(Boolean);
+    const pr = L.labelPrice(catalogueGoods(p, v), ranges, p.title, productPricingType(p)), pts = L.labelPoints(p, colours, widths), save = pr.rrp > pr.price ? L.round2(pr.rrp - pr.price) : 0;
+    const colour = (group.label.split(' · ')[1] || '').trim(), fig = (n, label) => h('div', {class:'fig'}, h('b', {class:'num', text:L.money(n)}), h('small', {text:label}));
+    box.replaceChildren(h('h3', {text:'Price and sales label'}),
+      pr.price ? h('div', {class:'figs', id:'labelFigs'}, fig(pr.price, 'our price per m²'), pr.rrp ? fig(pr.rrp, 'RRP per m²') : null, save ? fig(save, 'saving per m², ' + Math.floor(save / pr.rrp * 100) + '% off') : null)
+        : h('p', {id:'labelNoPrice', text:'No price is on file for this product yet, so a sales label cannot be made for it. David uploads the prices first.'}),
+      pr.price ? h('p', {class:'small muted', text:pr.from + '.' + (pr.rrp ? '' : ' No RRP is on file, so its label shows the price without a saving.')}) : null,
+      pts.line || pts.details ? h('p', {class:'small', id:'labelAbout', text:[pts.line, pts.details].filter(Boolean).join('. ').replace(/\.\.$/, '.')}) : null,
+      h('div', {class:'bar'}, pr.price ? btn('Make a sales label', () => salesLabelDialog({name:pts.name, line:pts.line, details:pts.details, price:pr.price, rrp:pr.rrp, from:pr.from}), 'pri') : null,
+        L.isRoll(v, p) ? btn('Roll end label', () => rollEndLabelDialog({name:pts.name, colour:colour, wid:catalogueRollWidth(p, v) || ''}), 'sm') : null));
+  })();
+  return box;
+}
 async function openStockColour(group){
   const body=h('div',{class:'sec'},h('p',{text:'Checking current stock…'}));
   openModal(dlg(group.label,body,[btn('Close',closeModal)],true));
@@ -3640,7 +3739,7 @@ async function openStockColour(group){
     for(let i=0;i<ids.length;i+=20){const d=await sq(Q_VARIANTS,{ids:ids.slice(i,i+20)});fresh.push(...(d.nodes||[]).filter(Boolean));}
     const rows=group.items.map(x=>({p:x.p,v:fresh.find(v=>v.id===x.v.id)||x.v}));
     const widths=[...new Set(rows.filter(x=>L.levelFigures(x.v).total.available>0).map(x=>catalogueRollWidth(x.p,x.v)).filter(Boolean))].sort((a,b)=>a-b);
-    body.replaceChildren(...[rows.some(x=>L.isRoll(x.v,x.p))?h('p',{text:widths.length?'Widths in stock: '+widths.map(w=>w+'m').join(' · '):'No roll widths currently recorded as available.'}):null,h('p',{class:'small muted',text:'Individual stock records are listed below. Stock is subject to the opening stocktake.'}),...rows.map(x=>stockCard(x.p,x.v)),incomingStockPanel(stockIncomingRows(Array.from(S.deliveries.values()),group.label,ids))].filter(Boolean));
+    body.replaceChildren(...[stockLabelPanel(group,rows),rows.some(x=>L.isRoll(x.v,x.p))?h('p',{text:widths.length?'Widths in stock: '+widths.map(w=>w+'m').join(' · '):'No roll widths currently recorded as available.'}):null,h('p',{class:'small muted',text:'Individual stock records are listed below. Stock is subject to the opening stocktake.'}),...rows.map(x=>stockCard(x.p,x.v)),incomingStockPanel(stockIncomingRows(Array.from(S.deliveries.values()),group.label,ids))].filter(Boolean));
   }catch(e){body.replaceChildren(h('p',{class:'banner warn',text:'Could not check the full stock list: '+explain(e)}));}
 }
 function stockSearchView(dashboard=false){
@@ -3681,7 +3780,7 @@ function stockSearchView(dashboard=false){
     stockColourGroups(S.ui.stock).forEach(g=>list.append(btn(g.label+' →',()=>openStockColour(g),'row')));out.append(list);
   }
   return {nodes:[
-    h('div', {class:'head'}, h('div', {}, h(dashboard?'h2':'h1', {text:'Quick stock search'}), h('p', {text:'Available now, reserved for jobs and expected deliveries.'})), dashboard?btn('Open full stock page',()=>go('stock'),'sm'):btn('Opening stocktake', () => go('stocktake'), 'sm')),
+    h('div', {class:'head'}, h('div', {}, h(dashboard?'h2':'h1', {text:'Quick stock search'}), h('p', {text:'Available now, reserved for jobs and expected deliveries.'})), h('div',{class:'bar'},btn('Roll end label',()=>rollEndLabelDialog({}),'sm'),dashboard?btn('Open full stock page',()=>go('stock'),'sm'):btn('Opening stocktake', () => go('stocktake'), 'sm'))),
     h('div', {class:'bar'}, h('div', {class:'grow'}, input), btn('Search', run, 'pri')), out], refresh:draw};
 }
 VIEWS.stock=()=>stockSearchView(false);

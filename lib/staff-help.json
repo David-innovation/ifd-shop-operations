@@ -262,5 +262,16 @@
       "Once preparation is on an accepted price it is done as part of the fitting. Nothing comes off the bill afterwards, so take it off the quote before the customer says yes if the floor is already prepared.",
       "A job accepted before preparation became standard keeps the price it was accepted at, and still needs its inspection before the fitting can be dated."
     ]
+  },
+  {
+    "title": "Sales labels and roll end labels",
+    "tags": "label labels sales label price ticket a5 print rrp saving roll end remnant offcut stock search product price selling line bleach cleanable waterproof",
+    "steps": [
+      "Open Stock search, find the product and press its colour. The top of the box tells you about it: our price per square metre, the RRP and the saving where David has put an RRP on file, and what it is.",
+      "Press Make a sales label. The name, the selling line in yellow and the details are filled in for you and you can reword them. A carpet leads on being bleach cleanable where it is; a floor leads on being waterproof or water resistant where it is. The price and RRP come from what David has uploaded and cannot be changed on the label.",
+      "Press Make the label. It opens as an A5 page with the price, the saving per square metre and what that saves in a bedroom, a living room and a whole upstairs. Press Print the label and choose A5 paper, or print on A4 at actual size and trim it. With no RRP on file the label shows the price and what it costs in each room, with no saving.",
+      "For a roll end press Roll end label, on the Stock search page or on the product. Type in what it is, the colour, the length and width of the piece, the RRP for the whole piece and the price now. The RRP has to be more than the price now. The label shows the size, the square metres, the saving and what the piece works out at per square metre.",
+      "If a product has no price on file a sales label cannot be made for it: David uploads the prices first. A roll end label can always be made, because you type its prices in."
+    ]
   }
 ]

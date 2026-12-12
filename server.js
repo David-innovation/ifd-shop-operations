@@ -351,6 +351,11 @@ function create(opts){
     if(p==='/estimator-challenges'&&req.method==='GET'){if(user.role!=='owner')return fail(res,403,'forbidden','Owner practice only.');return page(res,pub('estimator-challenges.html'));}
     if(p==='/practice-cutting'&&req.method==='GET'){if(!shopUser)return fail(res,403,'forbidden','Shop access required.');const id=url.searchParams.get('job')||'',j=st.getDoc('jobs/'+id).data;if(!j||j.test!==true)return fail(res,404,'practice','Choose a practice job.');try{return page(res,require('./lib/practice-cutting').page({...j,id},L));}catch(e){return fail(res,409,'practice',e.message);}}
     if(p==='/continuous-carpet-plan'&&req.method==='GET'){if(!shopUser)return fail(res,403,'forbidden','Shop access required.');const j=st.getDoc('jobs/'+(url.searchParams.get('job')||'')).data;if(!j)return fail(res,404,'not_found','Job not found.');try{return page(res,require('./lib/continuous-preview')({...j,id:url.searchParams.get('job')},L));}catch(e){return fail(res,409,'cutting_review',e.message);}}
+    /* A5 sales labels from stock search: the screen sends the name, price and RRP it found, this lays the label out */
+    if(p==='/sales-label'&&req.method==='GET'){
+      if(!shopUser)return fail(res,403,'forbidden','Only shop staff can print sales labels.');
+      try{return page(res,require('./lib/sales-label').render(Object.fromEntries(url.searchParams)));}catch(e){if(e&&e.code==='sales_label')return fail(res,400,'sales_label',e.message);throw e;}
+    }
     if(p==='/cutting-plan'&&req.method==='GET'){
       if(!shopUser)return fail(res,403,'forbidden','Only shop staff can print warehouse cutting plans.');
       const id=url.searchParams.get('job')||'';if(!/^[\w-]+$/.test(id))return fail(res,400,'invalid_job','Choose a job.');
