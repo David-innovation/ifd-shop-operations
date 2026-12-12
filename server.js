@@ -425,6 +425,10 @@ function create(opts){
       res.setHeader('set-cookie',[res.getHeader('set-cookie'),'ifd_trial=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'+(secure?'; Secure':'')]);return send(res,200,{ok:true,enabled:true});
     }
     res.financeRestricted=user.role!=='owner';
+    /* owner: staff logins, and their set-up texts */
+    if(p==='/staff-logins'||p==='/api/staff-logins'){if(authUser.role!=='owner')return fail(res,403,'forbidden','Owner access only.');const sl=require('./lib/staff-logins').make({db,q,st,texter,now,newId:()=>'u_'+crypto.randomBytes(9).toString('hex'),url:env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'https://ifd-shop-operations.onrender.com'});
+      try{if(p==='/staff-logins'&&req.method==='GET')return page(res,pub('staff-logins.html'));if(req.method==='GET')return send(res,200,url.searchParams.get('preview')?sl.preview(authUser,url.searchParams.get('preview')):sl.list(authUser));
+        if(req.method==='POST'){const b=await readJson(req);if(b.action==='save')return send(res,200,sl.save(authUser,b));if(b.action==='off')return send(res,200,sl.off(authUser,b));if(b.action==='text')return send(res,200,await sl.sendText(authUser,b));return fail(res,400,'invalid_argument','Unknown action.');}}catch(e){if(e&&e.code==='staff')return fail(res,e.status||409,'staff',e.message);throw e;}return fail(res,405,'method','Not allowed.');}
     /* owner: clear the trial jobs, keeping the ones ticked; a backup is emailed first */
     if(p==='/clear-trial'||p==='/api/clear-trial'){if(user.role!=='owner')return fail(res,403,'forbidden','Owner access only.');try{if(p==='/clear-trial'&&req.method==='GET')return page(res,pub('clear-trial.html'));if(req.method==='GET')return send(res,200,trialClear.list(user));if(req.method==='POST')return send(res,200,await trialClear.clear(user,await readJson(req)));}catch(e){if(e&&e.code==='trial_clear')return fail(res,e.status||409,'trial_clear',e.message);throw e;}return fail(res,405,'method','Not allowed.');}
     if(p==='/backups'||p==='/api/backup'||p.startsWith('/api/backup/')){
