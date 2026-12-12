@@ -51,7 +51,7 @@ const OUT = process.argv[2] || process.env.SHOTS || '';
   /* 2. move the morning measure to the next day, from the day itself */
   await modal.locator('.dayentry[data-job=one]').getByRole('button', {name:'Move to another day or person', exact:true}).click();
   await page.waitForSelector('#preDate', {state:'attached'}); t = await modal.innerText();
-  assert.match(t, /Move the measure/); assert.match(t, /Booked for .* AM with Davy Snr\. Pick the new day/); assert.match(t, /no email address for this customer, so ring or text them/); await shot('2b-move', '#modal .dialog, #modal > *');
+  assert.match(t, /Move the measure/); assert.match(t, /Booked for .* AM with Davy Snr\. Pick the new day/); assert.match(t, /The customer is texted the new day straight away\. There is no email address on the job/); await shot('2b-move', '#modal .dialog, #modal > *');
   await page.evaluate(v => { const el = document.querySelector('#preDate'); el.value = v; el.dispatchEvent(new Event('change', {bubbles:true})); }, D2);
   /* nothing moves without a reason: who asked, a typed reason when it was not the customer, and a name */
   const said = re => page.waitForFunction(r => new RegExp(r).test(document.querySelector('#modal').innerText), re.source, {timeout:10000});
